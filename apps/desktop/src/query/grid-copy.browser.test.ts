@@ -106,3 +106,53 @@ it("right-click outside the selection selects that cell first", () => {
   flushSync();
   expect(writeText).toHaveBeenLastCalledWith("c");
 });
+
+// #390: right-click anywhere in the grid opens its menu, never WebView2's own (Back, Refresh, Print...).
+const header = (name: string) => [...host.querySelectorAll(".cell.head")].find((h) => h.textContent?.trim() === name)!;
+const rightClick = (el: Element) => {
+  const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+  el.dispatchEvent(e);
+  flushSync();
+  return e;
+};
+
+it("right-click on a column header selects the column and opens the menu", () => {
+  const e = rightClick(header("name"));
+  expect(e.defaultPrevented).toBe(true);
+  menuButton("Copy")!.click();
+  flushSync();
+  expect(writeText).toHaveBeenLastCalledWith("a\r\n\r\nc");
+});
+
+it("right-click on a header of a selected column keeps the selection", () => {
+  mouse(header("id"), "mousedown");
+  mouse(header("name"), "mousedown", { shiftKey: true });
+  rightClick(header("name"));
+  menuButton("Copy with Headers")!.click();
+  flushSync();
+  expect(writeText).toHaveBeenLastCalledWith("id\tname\r\n1\ta\r\n2\t\r\n3\tc");
+});
+
+it("right-click on the corner box selects all and opens the menu", () => {
+  const e = rightClick(host.querySelector(".num.head")!);
+  expect(e.defaultPrevented).toBe(true);
+  menuButton("Copy")!.click();
+  flushSync();
+  expect(writeText).toHaveBeenLastCalledWith("1\ta\r\n2\t\r\n3\tc");
+});
+
+it("right-click on empty grid space keeps the selection and opens the menu", () => {
+  mouse(cell(2, 1), "mousedown");
+  const e = rightClick(host.querySelector(".inner")!);
+  expect(e.defaultPrevented).toBe(true);
+  menuButton("Copy")!.click();
+  flushSync();
+  expect(writeText).toHaveBeenLastCalledWith("c");
+});
+
+it("disables Copy on empty grid space when nothing is selected", () => {
+  rightClick(host.querySelector(".inner")!);
+  expect(menuButton("Copy")!.disabled).toBe(true);
+  expect(menuButton("Copy with Headers")!.disabled).toBe(true);
+  expect(menuButton("Select All")!.disabled).toBe(false);
+});

@@ -106,14 +106,26 @@
     if (c === undefined) {
       if (!b || !rowFullySelected(b, r, lastCol + 1)) selectRow(r, false);
     } else if (!inSelection(r, c)) selectRange({ row: r, col: c }, { row: r, col: c });
+    showMenu(e);
+  }
+
+  /** On a column header: the column is selected first unless it is already wholly in the selection (#390). */
+  function headerMenu(e: MouseEvent, c: number) {
+    if (!b || b.top !== 0 || b.bottom !== count - 1 || c < b.left || c > b.right) selectColumn(c, false);
+    showMenu(e);
+  }
+
+  /** Anywhere in the grid opens this menu, never WebView2's own (Back, Refresh, Print...) (#390). */
+  function showMenu(e: MouseEvent) {
+    e.preventDefault();
     menu = { x: e.clientX, y: e.clientY };
   }
 
-  const menuItems: MenuItem[] = [
-    { label: "Copy", run: () => copy(false) },
-    { label: "Copy with Headers", run: () => copy(true) },
+  const menuItems: MenuItem[] = $derived([
+    { label: "Copy", run: () => copy(false), disabled: !b },
+    { label: "Copy with Headers", run: () => copy(true), disabled: !b },
     { label: "Select All", run: selectAll },
-  ];
+  ]);
 
   function onKeydown(e: KeyboardEvent) {
     const k = e.key.toLowerCase();
@@ -157,6 +169,7 @@
   bind:clientHeight={height}
   onscroll={() => (scrollTop = scroller.scrollTop)}
   onkeydown={onKeydown}
+  oncontextmenu={(e) => !e.defaultPrevented && showMenu(e)}
 >
   <div class="inner" style:width="{totalWidth}px" style:height="{HEADER_H + count * ROW_H}px">
     <div class="header" style:width="{totalWidth}px" role="row">
@@ -168,6 +181,10 @@
         aria-label="Select all"
         title="Select all"
         onmousedown={(e) => e.button === 0 && selectAll()}
+        oncontextmenu={(e) => {
+          selectAll();
+          showMenu(e);
+        }}
       ></span>
       {#each set.columns as c, i}
         <span
@@ -177,6 +194,7 @@
           role="columnheader"
           tabindex="-1"
           onmousedown={(e) => e.button === 0 && !(e.target as HTMLElement).classList.contains("resize") && selectColumn(i, e.shiftKey)}
+          oncontextmenu={(e) => headerMenu(e, i)}
         >
           {columnLabel(c, i)}
           <span class="resize" role="separator" aria-orientation="vertical" onpointerdown={(e) => startResize(e, i)}></span>
