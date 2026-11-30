@@ -281,7 +281,7 @@ jobs:
       - name: Test Rust shell
         working-directory: apps/desktop/src-tauri
         run: cargo test --locked
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-audit
       # Fails on vulnerabilities; "unmaintained" and "unsound" notices are reported as warnings only.
