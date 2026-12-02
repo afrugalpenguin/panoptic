@@ -128,12 +128,12 @@ In every style the target in the query toolbar shows the env chip (solid, as on 
 
 Sections:
 
-- **General**: update check mode, Check now, changelog link.
-- **Explorer**: `explorer.showKindBadge`, `explorer.rowFont`.
-- **Editor**: the editor settings that are in the dialog today.
+- **General**: update check mode, Check now, changelog link, connections export and import.
+- **Explorer**: `explorer.showKindBadge`, `explorer.groupByEngine`, `explorer.rowFont`.
+- **Editor**: the editor settings that are in the dialog today, with Row limit and Cosmos sample size under a Results heading.
 - **Tabs**: Tab style, below.
 
-Active section item: background amber `#f2a33a` at 12%, 3px amber inset bar on the left, white 600 text. The last open section is remembered for the session.
+Active section item: background amber `#f2a33a` at 12%, 3px amber inset bar on the left, white 600 text. The last open section is remembered for the session. Arrow keys, Home and End move between sections, and the dialog opens with focus on the open one. Every section has the same height, and a small window scrolls the panel.
 
 ### Tabs section
 
@@ -163,7 +163,7 @@ Stored as the preset name. Unknown values (a newer build's preset) fall back to 
 Each phase is its own PR with a change fragment in `changes/`.
 
 1. Tab presentation: `QueryTarget` ids, `TabPresentation` derivation, titles without the counter, the collision rule, the tooltip, the toolbar target. Ships style D only, through `resolveTabStyle` with no setting yet; the spec has only `engineBadge` until phase 3 needs the rest. (#393)
-2. Sectioned Settings dialog: General, Explorer, Editor, with today's settings moved across unchanged. No new settings.
+2. Sectioned Settings dialog: General, Explorer, Editor, with today's settings moved across unchanged. No new settings. (#395)
 3. Tabs section and styles A, B and C, with live previews and `tabs.style`.
 
 ## Future

@@ -1,8 +1,9 @@
-// The Settings dialog layout (#360): four labelled sections, a fixed label column, one control width, and the
-// update status on one line with its links. Measured in Chromium because the claims are about layout.
+// The Settings dialog: a section list with one panel showing (docs/plans/querytabs.md, "Settings dialog"), and inside a
+// panel a fixed label column, one control width, and the update status on one line with its links (#360). Measured in
+// Chromium because the claims are about layout.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "./app.css";
 import type { UpdateState } from "../updates";
 import type { AppSettings } from "./api";
@@ -14,7 +15,7 @@ const settings = {
   editor: { intellisense: true, keywordCase: null, autoRefreshOnDdl: true, warnUnknownNames: true, catalogSampleDocs: 100, maxRows: 100000 },
 } as AppSettings;
 
-// A desktop window: the default test viewport is phone-sized, which narrows the dialog below its 760px.
+// A desktop window: the default test viewport is phone-sized, which narrows the dialog.
 beforeAll(() => page.viewport(1280, 800));
 
 let mounted: Record<string, unknown> | undefined;
@@ -44,45 +45,137 @@ function show(update: UpdateState | undefined, over: Record<string, unknown> = {
   return { props, dialog: document.querySelector("dialog")! };
 }
 
+const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const selected = () => tabs().filter((t) => t.getAttribute("aria-selected") === "true").map(text);
+/** The one panel showing. */
+const panel = () => {
+  const shown = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"]')].filter((p) => p.checkVisibility());
+  expect(shown).toHaveLength(1);
+  return shown[0];
+};
+/** Opens a section; the dialog remembers the last one, so tests never rely on which is open. */
+function open(name: string) {
+  tabs().find((t) => text(t) === name)!.click();
+  flushSync();
+  return panel();
+}
+
 const checkedAt = new Date(2026, 10, 9, 18, 28).getTime();
 const upToDate: UpdateState = { kind: "upToDate", current: "0.2.157", checkedAt };
 const rect = (el: Element) => el.getBoundingClientRect();
 const text = (el: Element | null) => el!.textContent!.replace(/\s+/g, " ").trim();
 
 describe("Settings dialog layout", () => {
-  it("has four sections in order, with a divider above all but the first", () => {
+  it("lists the sections, shows one panel, and names it by its section", () => {
+    show(upToDate);
+    expect(tabs().map(text)).toEqual(["General", "Explorer", "Editor"]);
+    expect(document.querySelector('[role="tablist"]')!.getAttribute("aria-orientation")).toBe("vertical");
+    for (const t of tabs()) {
+      const p = open(text(t));
+      expect(selected()).toEqual([text(t)]);
+      expect([p.getAttribute("aria-labelledby"), t.getAttribute("aria-controls")]).toEqual([t.id, p.id]);
+    }
+  });
+
+  it("moves through the sections with the arrow keys, and only the open one is a tab stop", async () => {
+    show(upToDate);
+    open("General");
+    tabs()[0].focus();
+    const steps = [["{ArrowDown}", "Explorer"], ["{End}", "Editor"], ["{ArrowDown}", "General"], ["{ArrowUp}", "Editor"], ["{Home}", "General"]];
+    for (const [key, name] of steps) {
+      await userEvent.keyboard(key);
+      flushSync();
+      expect(selected()).toEqual([name]);
+      expect(text(document.activeElement)).toBe(name);
+      expect(tabs().filter((t) => t.tabIndex === 0).map(text)).toEqual([name]);
+    }
+  });
+
+  it("opens on the section last open, with focus on it", () => {
+    show(upToDate);
+    open("Explorer");
+    show(upToDate);
+    expect(selected()).toEqual(["Explorer"]);
+    expect(text(document.activeElement)).toBe("Explorer");
+  });
+
+  it("keeps its size from one section to the next", () => {
     const { dialog } = show(upToDate);
-    const sections = [...dialog.querySelectorAll("section")];
-    expect(sections.map((s) => text(s.querySelector("h3")))).toEqual(["General", "Explorer", "Editor", "Results"]);
-    expect(sections.map((s) => getComputedStyle(s).borderTopStyle)).toEqual(["none", "solid", "solid", "solid"]);
+    const sizes = ["General", "Explorer", "Editor"].map((n) => (open(n), [rect(dialog).width, rect(dialog).height].join()));
+    expect(new Set(sizes).size).toBe(1);
+    expect(Math.round(rect(dialog).width)).toBe(Math.round(1280 * 0.92));
+  });
+
+  it("keeps the buttons on screen in a small window", async () => {
+    await page.viewport(800, 420);
+    const { dialog } = show(upToDate);
+    open("Editor");
+    const save = [...dialog.querySelectorAll("button")].find((b) => text(b) === "Save")!;
+    expect(rect(save).bottom).toBeLessThanOrEqual(420);
+    expect(rect(dialog).right).toBeLessThanOrEqual(800);
+    await page.viewport(1280, 800);
   });
 
   it("gives every row a left label, in one column, in the spec's order", () => {
-    const { dialog } = show(upToDate);
-    const rows = [...dialog.querySelectorAll(".row")];
-    expect(rows.map((r) => text(r.querySelector(":scope > .label")))).toEqual([
-      "Updates", "Check for updates", "Connections",
-      "Engine badges", "Group by engine", "Row font",
-      "IntelliSense", "Refresh after DDL", "Unknown names", "Keyword case",
-      "Row limit", "Cosmos sample size",
+    show(upToDate);
+    const labels = ["General", "Explorer", "Editor"].map((name) => {
+      const rows = [...open(name).querySelectorAll(".row")];
+      const lefts = new Set(rows.map((r) => Math.round(rect(r.querySelector(":scope > .label")!).left)));
+      const controlLefts = new Set(rows.map((r) => Math.round(rect(r.querySelector(":scope > .control")!).left)));
+      expect([lefts.size, controlLefts.size]).toEqual([1, 1]);
+      expect([...controlLefts][0] - [...lefts][0]).toBeGreaterThanOrEqual(150);
+      return rows.map((r) => text(r.querySelector(":scope > .label")));
+    });
+    expect(labels).toEqual([
+      ["Updates", "Check for updates", "Connections"],
+      ["Engine badges", "Group by engine", "Row font"],
+      ["IntelliSense", "Refresh after DDL", "Unknown names", "Keyword case", "Row limit", "Cosmos sample size"],
     ]);
-    const lefts = new Set(rows.map((r) => Math.round(rect(r.querySelector(":scope > .label")!).left)));
-    expect(lefts.size).toBe(1);
-    const controlLefts = new Set(rows.map((r) => Math.round(rect(r.querySelector(":scope > .control")!).left)));
-    expect(controlLefts.size).toBe(1);
-    expect([...controlLefts][0] - [...lefts][0]).toBeGreaterThanOrEqual(150);
+  });
+
+  it("keeps Row limit and Cosmos sample size under a Results heading in Editor", () => {
+    show(upToDate);
+    const groups = [...open("Editor").querySelectorAll("section")];
+    expect(groups.map((g) => [text(g.querySelector("h3")), g.querySelectorAll(".row").length])).toEqual([["Editor", 4], ["Results", 2]]);
   });
 
   it("gives every select and text input the same 240px width, with checkboxes on their left edge", () => {
-    const { dialog } = show(upToDate);
-    const fields = [...dialog.querySelectorAll<HTMLElement>("select, input:not([type=checkbox])")];
-    expect(fields.length).toBe(5);
-    expect(new Set(fields.map((f) => Math.round(rect(f).width)))).toEqual(new Set([240]));
-    const left = Math.round(rect(fields[0]).left);
-    expect(new Set(fields.map((f) => Math.round(rect(f).left)))).toEqual(new Set([left]));
-    const boxes = [...dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
-    expect(boxes.length).toBe(5);
-    for (const b of boxes) expect(Math.abs(rect(b).left - left)).toBeLessThanOrEqual(1);
+    show(upToDate);
+    const count = { fields: 0, boxes: 0 };
+    for (const name of ["General", "Explorer", "Editor"]) {
+      const p = open(name);
+      const left = Math.round(rect(p.querySelector(".control")!).left);
+      for (const f of p.querySelectorAll<HTMLElement>("select, input:not([type=checkbox])")) {
+        count.fields++;
+        expect([Math.round(rect(f).width), Math.round(rect(f).left)]).toEqual([240, left]);
+      }
+      for (const b of p.querySelectorAll("input[type=checkbox]")) {
+        count.boxes++;
+        expect(Math.abs(rect(b).left - left)).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(count).toEqual({ fields: 5, boxes: 5 });
+  });
+
+  it("saves changes made in more than one section, and nothing before Save", async () => {
+    const { props, dialog } = show(upToDate);
+    open("Explorer").querySelector<HTMLInputElement>("#s-badges")!.click();
+    open("Editor").querySelector<HTMLInputElement>("#s-unknown")!.click();
+    open("General");
+    expect(props.onSave).not.toHaveBeenCalled();
+    [...dialog.querySelectorAll("button")].find((b) => text(b) === "Save")!.click();
+    await vi.waitFor(() => expect(props.onClose).toHaveBeenCalled());
+    const saved = (props.onSave.mock.calls[0] as unknown as [AppSettings])[0];
+    expect([saved.explorer.showKindBadge, saved.editor.warnUnknownNames]).toEqual([false, false]);
+    expect(saved.editor.maxRows).toBe(100000);
+  });
+
+  it("shows why a save failed, whichever section is open", async () => {
+    const { dialog } = show(upToDate, { onSave: vi.fn(async () => Promise.reject(new Error("disk full"))) });
+    open("Explorer");
+    [...dialog.querySelectorAll("button")].find((b) => text(b) === "Save")!.click();
+    await vi.waitFor(() => expect(text(dialog.querySelector(".error"))).toBe("disk full"));
+    expect(dialog.querySelector(".error")!.checkVisibility()).toBe(true);
   });
 
   it("uses the shorter checkbox descriptions", () => {
@@ -107,8 +200,8 @@ describe("Settings dialog layout", () => {
   });
 
   it("shows the update status and its links on one line", () => {
-    const { dialog } = show(upToDate);
-    const row = dialog.querySelector(".row.updates")!;
+    show(upToDate);
+    const row = open("General").querySelector(".row.updates")!;
     const status = row.querySelector(".status")!;
     // The time is in the user's locale: 18:28 in en-GB, 06:28 PM in en-US (headless Chromium's, and the longer one).
     const at = new Date(checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -118,8 +211,7 @@ describe("Settings dialog layout", () => {
     // One line: the status and both links share a top, and the links end at the control column's right edge.
     expect(new Set([status, ...links].map((e) => Math.round(rect(e).top))).size).toBe(1);
     expect(Math.round(rect(links[1]).right)).toBe(Math.round(rect(row.querySelector(".control")!).right));
-    // The dialog is the wide size so the status fits beside its links: nothing ends in an ellipsis (#360).
-    expect(Math.round(rect(dialog).width)).toBe(760);
+    // The status fits beside its links: nothing ends in an ellipsis (#360).
     expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
   });
 
