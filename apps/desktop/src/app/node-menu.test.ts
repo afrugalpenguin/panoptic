@@ -40,6 +40,16 @@ describe("node context menu", () => {
     ]);
   });
 
+  it("gives scripts a section of their own, in the sidecar's order, each opening a tab (#406)", () => {
+    const n = node(["newQuery", "scriptCreate", "scriptExecute", "refresh"], "dbo.usp_Settle", { copyText: "[dbo].[usp_Settle]" });
+    const on = handlers();
+    const items = queryItems(n, { ...labels, scriptCreate: "Script as CREATE", scriptExecute: "Script as EXECUTE" }, on);
+    expect(text([...items, ...actionItems(n, labels, on)])).toEqual(["New query (Ctrl+N)", "---", "Script as CREATE", "Script as EXECUTE", "---", "Refresh", "Copy name"]);
+    (items[3] as MenuItem).run();
+    expect(on.openQuery).toHaveBeenCalledWith("scriptExecute");
+    expect(on.invoke).not.toHaveBeenCalled();
+  });
+
   it("has no query section or separator for a node without query actions", () => {
     const n = node(["refresh"], "dbo.Orders", { copyText: "[dbo].[Orders]" });
     expect(queryItems(n, labels, handlers())).toEqual([]);

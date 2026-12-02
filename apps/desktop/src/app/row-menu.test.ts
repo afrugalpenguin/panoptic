@@ -155,11 +155,11 @@ describe("rowMenu", () => {
   it("a database refresh also refreshes its query tabs; other nodes just refresh, invoke and copy", () => {
     const { ctx, calls } = context();
     run(rowMenu(nodeRow(node({ id: "db", kind: "database", actions: ["refresh"] })), ctx), "Refresh");
-    const table = rowMenu(nodeRow(node({ id: "t", actions: ["selectTop", "refresh", "script"], meta: { copyText: "[dbo].[t]" } })), ctx);
-    expect(labels(table)).toEqual(["Select top 1000", "---", "Refresh", "script", "Copy name"]);
+    const table = rowMenu(nodeRow(node({ id: "t", actions: ["selectTop", "refresh", "rebuild"], meta: { copyText: "[dbo].[t]" } })), ctx);
+    expect(labels(table)).toEqual(["Select top 1000", "---", "Refresh", "rebuild", "Copy name"]);
     run(table, "Select top 1000");
     run(table, "Refresh");
-    run(table, "script");
+    run(table, "rebuild");
     expect(calls).toEqual(["refresh(db)", "refreshQueryTabs(db)", "openQuery(t,selectTop)", "refresh(t)", "invoke(t,script)"]);
   });
 });

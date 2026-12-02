@@ -60,6 +60,14 @@ export async function mountApp(state: string): Promise<Record<string, unknown>> 
   }
   await open("dev-sql-01");
   await open("Sales");
+  if (state === "procedure") {
+    await open("Programmability");
+    await open("Stored procedures");
+    const proc = await row("dbo.usp_Settle");
+    proc.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    proc.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 200, clientY: 300 }));
+    return mounted;
+  }
   await open("Tables");
   const target = await row("dbo.Orders");
   target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
