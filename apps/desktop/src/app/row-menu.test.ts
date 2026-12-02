@@ -160,6 +160,6 @@ describe("rowMenu", () => {
     run(table, "Select top 1000");
     run(table, "Refresh");
     run(table, "rebuild");
-    expect(calls).toEqual(["refresh(db)", "refreshQueryTabs(db)", "openQuery(t,selectTop)", "refresh(t)", "invoke(t,script)"]);
+    expect(calls).toEqual(["refresh(db)", "refreshQueryTabs(db)", "openQuery(t,selectTop)", "refresh(t)", "invoke(t,rebuild)"]);
   });
 });

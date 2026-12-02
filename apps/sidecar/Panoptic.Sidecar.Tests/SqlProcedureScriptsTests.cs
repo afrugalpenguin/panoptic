@@ -115,16 +115,16 @@ public sealed class SqlProcedureScriptsTests
         Assert.Equal(RpcException.InvalidParams, ex.Code);
     }
 
-    // --- Against the dev SQL Server ------------------------------------------------------------------
+    // --- Against the dev SQL Server, in tempdb: other tests check that Orders does not change while they run ---
 
     private static ConnectionConfig DevSql => new("sql1", "dev sql", ConnectionKinds.Sql, "127.0.0.1,14333", AuthKinds.Sql, User: "sa", TrustServerCertificate: true);
 
     private static Task<string?> Script(string schema, string name, string action) =>
-        new SqlBackend(NoEntra).OpeningTextAsync(DevSql, SqlFactAttribute.Password, NodePath.Parse("conn:sql1/db:Orders/f:programmability/f:procs").Child("o", schema, name), 1, action, default);
+        new SqlBackend(NoEntra).OpeningTextAsync(DevSql, SqlFactAttribute.Password, NodePath.Parse("conn:sql1/db:tempdb/f:programmability/f:procs").Child("o", schema, name), 1, action, default);
 
     private static async Task<object?> Run(string sql)
     {
-        await using var conn = await new SqlBackend(NoEntra).OpenAsync(DevSql, SqlFactAttribute.Password, "Orders", default);
+        await using var conn = await new SqlBackend(NoEntra).OpenAsync(DevSql, SqlFactAttribute.Password, "tempdb", default);
         object? last = null;
         foreach (var batch in BatchSplitter.SplitWithLines(sql))
         {
