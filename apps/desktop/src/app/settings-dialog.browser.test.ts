@@ -37,6 +37,7 @@ function show(update: UpdateState | undefined, over: Record<string, unknown> = {
     update,
     onSave: vi.fn(async () => {}),
     onCheckNow: vi.fn(),
+    onRestartToUpdate: vi.fn(),
     hasChangelog: true,
     onWhatsNew: vi.fn(),
     onExportConnections: vi.fn(async () => undefined),
@@ -239,6 +240,32 @@ describe("Settings dialog layout", () => {
     expect(text(document.querySelector(".updates .status"))).toBe("Checking...");
     show({ kind: "error", current: "0.2.157", message: "offline" });
     expect(text(document.querySelector(".updates .status"))).toBe("Check failed: offline");
+  });
+
+  it("offers Restart now once an update is downloaded, and leaves Save and Check now where they were (#402)", async () => {
+    const links = () => [...open("General").querySelectorAll<HTMLButtonElement>(".updates button.link")];
+    const footer = () => [...document.querySelectorAll("footer button")].map(text);
+    for (const kind of ["checking", "downloading"] as const) {
+      show({ kind, current: "0.2.157", next: "0.2.158" } as UpdateState);
+      expect(links().map(text)).toEqual(["Check now", "What's new"]);
+    }
+    const before = rect(links()[0]);
+    const { props } = show({ kind: "ready", current: "0.2.157", next: "0.2.158", install: vi.fn(), onClose: true });
+    expect(links().map(text)).toEqual(["Restart now", "Check now", "What's new"]);
+    // A second click on Check now must not land on Restart now.
+    expect(rect(links()[1]).left).toBe(before.left);
+    expect(links()[1].disabled).toBe(true);
+    expect(footer()).toEqual(["Cancel", "Save"]);
+    const status = document.querySelector(".updates .status")!;
+    expect(text(status)).toBe("v0.2.158 installs on close");
+    // 924x577 is the default window at the largest text size.
+    await page.viewport(924, 577);
+    expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
+    await page.viewport(1280, 800);
+    expect(props.onRestartToUpdate).not.toHaveBeenCalled();
+    links()[0].click();
+    expect(props.onRestartToUpdate).toHaveBeenCalledOnce();
+    expect(props.onSave).not.toHaveBeenCalled();
   });
 
   it("offers Connections export and import as links", () => {

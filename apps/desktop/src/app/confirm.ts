@@ -17,6 +17,21 @@ export function confirmText(kind: "environment" | "connection", name: string, co
 }
 
 /**
+ * Restarting into an update closes every query tab, and their text is not kept (#402). The question to ask first, or
+ * undefined when there is nothing to lose.
+ */
+export function restartText(tabs: { text: string; running: boolean; saving: boolean }[]): ConfirmText | undefined {
+  const written = tabs.filter((t) => t.text.trim()).length;
+  const running = tabs.some((t) => t.running || t.saving);
+  if (!written && !running) return undefined;
+  const closes = written === 1 ? "closes 1 query tab, and its SQL is not saved" : `closes ${written} query tabs, and their SQL is not saved`;
+  const body = !running
+    ? `Restarting ${closes}.`
+    : `A query is still running. Restarting stops it${written ? ` and ${closes}` : ""}.`;
+  return { title: "Restart to update?", body, action: "Restart" };
+}
+
+/**
  * Read-only is an environment's setting, so moving a connection out of a read-only environment (into a writable one
  * or none) quietly lifts the guard. The question to ask first, or undefined when the move needs no asking.
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confirmText, readOnlyMoveText } from "./confirm";
+import { confirmText, readOnlyMoveText, restartText } from "./confirm";
 
 describe("confirmText", () => {
   it("counts an environment's connections in the plural", () => {
@@ -24,6 +24,34 @@ describe("confirmText", () => {
       body: 'Remove "sql-01" from Panoptic?',
       action: "Remove",
     });
+  });
+});
+
+describe("restartText (#402)", () => {
+  const tab = (over = {}) => ({ text: "", running: false, saving: false, ...over });
+
+  it("asks nothing when there is nothing to lose", () => {
+    expect(restartText([])).toBeUndefined();
+    expect(restartText([tab(), tab({ text: "   " })])).toBeUndefined();
+  });
+
+  it("counts the query tabs with text in them", () => {
+    expect(restartText([tab({ text: "SELECT 1" }), tab()])).toEqual({
+      title: "Restart to update?",
+      body: "Restarting closes 1 query tab, and its SQL is not saved.",
+      action: "Restart",
+    });
+    expect(restartText([tab({ text: "SELECT 1" }), tab({ text: "SELECT 2" })])?.body).toBe(
+      "Restarting closes 2 query tabs, and their SQL is not saved.",
+    );
+  });
+
+  it("says when a query or Save all rows is still running", () => {
+    expect(restartText([tab({ text: "SELECT 1", running: true })])?.body).toBe(
+      "A query is still running. Restarting stops it and closes 1 query tab, and its SQL is not saved.",
+    );
+    expect(restartText([tab({ text: "SELECT 1", saving: true })])?.body).toContain("still running");
+    expect(restartText([tab({ running: true })])?.body).toBe("A query is still running. Restarting stops it.");
   });
 });
 

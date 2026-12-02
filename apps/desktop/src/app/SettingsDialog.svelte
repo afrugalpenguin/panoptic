@@ -22,6 +22,7 @@
     update,
     onSave,
     onCheckNow,
+    onRestartToUpdate,
     hasChangelog,
     onWhatsNew,
     onExportConnections,
@@ -32,6 +33,8 @@
     update: UpdateState | undefined;
     onSave: (settings: AppSettings) => Promise<void>;
     onCheckNow: () => void;
+    /** Restart now into a downloaded update; otherwise it installs when Panoptic closes. */
+    onRestartToUpdate: () => void;
     /** False when this build carries no release notes; the What's new button is then disabled. */
     hasChangelog: boolean;
     /** Opens the What's new tab with the full history. */
@@ -120,7 +123,7 @@
       case "downloading":
         return { text: `Downloading v${update.next}...` };
       case "ready":
-        return { text: `v${update.next} is downloaded and installs when you close Panoptic, or restart now from the status bar` };
+        return { text: `v${update.next} installs on close` };
       case "error":
         return { text: `Check failed: ${update.message}` };
       case "installFailed":
@@ -174,7 +177,16 @@
               {#if status.ok}<svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}{status.text}{#if status.tail}<span class="muted">{" " + status.tail}</span>{/if}
             </span>
             <span class="links">
-              <button type="button" class="link" disabled={update?.kind === "checking" || update?.kind === "downloading"} onclick={onCheckNow}>Check now</button>
+              <!-- Before Check now, which stays where it was: a second click on it must not restart the app (#402). -->
+              {#if update?.kind === "ready"}
+                <button type="button" class="link" onclick={onRestartToUpdate}>Restart now</button>
+                <span class="muted" aria-hidden="true">·</span>
+              {/if}
+              <button
+                type="button"
+                class="link"
+                disabled={update?.kind === "checking" || update?.kind === "downloading" || update?.kind === "ready"}
+                onclick={onCheckNow}>Check now</button>
               <span class="muted" aria-hidden="true">·</span>
               <button
                 type="button"

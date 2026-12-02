@@ -12,7 +12,7 @@
   import { createApi, type Api, type AppConfig, type AppSettings, type ConnectionConfig, type DeviceCodePrompt, type EnvironmentConfig, type KindDescription, type TreeNode } from "./api";
   import { kindBadge, kindDescription, registerKinds } from "./kinds";
   import ConfirmDialog from "./ConfirmDialog.svelte";
-  import { confirmText, readOnlyMoveText, type ConfirmText } from "./confirm";
+  import { confirmText, readOnlyMoveText, restartText, type ConfirmText } from "./confirm";
   import ConnectionDialog from "./ConnectionDialog.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import DetailPane from "./DetailPane.svelte";
@@ -238,11 +238,11 @@
     };
   });
 
-  /** Restart now into a downloaded update; a running query would be stopped, so that asks first (#42). */
+  /** Restart now into a downloaded update, from the status bar or Settings; asks first when that loses work (#42, #402). */
   async function restartToUpdate() {
     if (update?.kind !== "ready") return;
-    const running = workspace.tabs.some((t) => t.kind === "query" && t.running);
-    if (running && !(await ask({ title: "Restart to update?", body: "A query is still running. Restarting stops it.", action: "Restart" }))) return;
+    const text = restartText(workspace.tabs.filter((t) => t.kind === "query"));
+    if (text && !(await ask(text))) return;
     await update.install();
   }
 
@@ -1044,7 +1044,7 @@
     onClose={() => (dialog = undefined)}
   />
 {:else if dialog?.kind === "settings"}
-  <SettingsDialog {settings} {update} onSave={saveSettings} onCheckNow={() => checkForUpdates()}
+  <SettingsDialog {settings} {update} onSave={saveSettings} onCheckNow={() => checkForUpdates()} onRestartToUpdate={restartToUpdate}
     hasChangelog={changelog.length > 0}
     onWhatsNew={() => {
       workspace.openWhatsNew(changelog, "settings");
