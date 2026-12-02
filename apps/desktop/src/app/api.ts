@@ -30,7 +30,8 @@ export type AppConfig = Narrow<Sidecar.AppConfig, { environments: EnvironmentCon
 export type ExplorerSettings = Narrow<Sidecar.ExplorerSettings, { rowFont: "mono" | "ui" }>;
 /** docs/query-editor.md, "Settings". keywordCase absent: the language default (lower for T-SQL, upper for Cosmos). */
 export type EditorSettings = Narrow<Sidecar.EditorSettings, { keywordCase?: "lower" | "upper" | "preserve" | null }>;
-/** lastSeenVersion: the version whose changes the user has been shown (ADR 0013); absent means never recorded. */
+/** tabs.style is a preset's name, possibly a newer version's: query/tab-presentation.ts says what it shows as.
+ * lastSeenVersion: the version whose changes the user has been shown (ADR 0013); absent means never recorded. */
 export type AppSettings = Narrow<Sidecar.AppSettings, { updateCheck: UpdateCheckMode; explorer: ExplorerSettings; editor: EditorSettings }>;
 
 export type TestConnectionResult = Sidecar.TestConnectionResult;

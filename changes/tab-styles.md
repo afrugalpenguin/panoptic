@@ -1,0 +1,1 @@
+Added: choose how query tabs show their environment and server, in Settings under Tabs: an environment chip, an engine badge and colour, two lines, or grouped by environment (the default). Each choice has a live preview.

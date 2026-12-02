@@ -3,6 +3,7 @@
     { id: "general", label: "General" },
     { id: "explorer", label: "Explorer" },
     { id: "editor", label: "Editor" },
+    { id: "tabs", label: "Tabs" },
   ] as const;
   type Section = (typeof SECTIONS)[number]["id"];
   /** The section last open, until the app closes. */
@@ -91,6 +92,13 @@
     ...settings.editor,
     keywordCase: settings.editor.keywordCase ?? "default",
   });
+  // svelte-ignore state_referenced_locally
+  let tabStyle = $state(settings.tabs.style);
+  /** Set once Tabs is first shown: its previews draw the real query tabs, which are not in the start-up JS (#381). */
+  let tabStyles = $state<Promise<typeof import("../query/TabStyles.svelte")>>();
+  $effect(() => {
+    if (section === "tabs") tabStyles ??= import("../query/TabStyles.svelte");
+  });
   let saving = $state(false);
 
   let error = $state("");
@@ -124,7 +132,7 @@
     error = "";
     try {
       const keywordCase = editor.keywordCase === "default" ? null : editor.keywordCase;
-      await onSave({ ...settings, updateCheck, explorer: { ...settings.explorer, showKindBadge, groupByEngine, rowFont }, editor: { ...editor, keywordCase } });
+      await onSave({ ...settings, updateCheck, explorer: { ...settings.explorer, showKindBadge, groupByEngine, rowFont }, editor: { ...editor, keywordCase }, tabs: { ...settings.tabs, style: tabStyle } });
       onClose();
     } catch (e) {
       error = String(e instanceof Error ? e.message : e);
@@ -283,6 +291,14 @@
         </div>
       </section>
     </div>
+
+    <div class="panel" role="tabpanel" id="s-panel-tabs" aria-labelledby="s-tab-tabs" hidden={section !== "tabs"}>
+      {#await tabStyles then loaded}
+        {#if loaded}<loaded.default bind:value={tabStyle} />{/if}
+      {:catch e}
+        <p class="help">The tab styles could not be loaded: {e instanceof Error ? e.message : e}</p>
+      {/await}
+    </div>
   </div>
 
   {#snippet footer()}
@@ -297,7 +313,7 @@
   .settings {
     display: grid;
     grid-template-columns: 190px minmax(0, 1fr);
-    height: min(440px, calc(100vh - 180px));
+    height: min(560px, calc(100vh - 180px));
   }
   .sections {
     display: flex;
@@ -326,6 +342,7 @@
     gap: var(--space-6);
     padding: var(--space-7) var(--space-8);
     overflow-y: auto;
+    container-type: inline-size;
   }
   .panel[hidden] {
     display: none;

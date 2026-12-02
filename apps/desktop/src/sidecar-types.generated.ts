@@ -12,6 +12,7 @@ export interface AppSettings {
   lastSeenVersion?: string | null;
   explorer: ExplorerSettings;
   editor: EditorSettings;
+  tabs: TabSettings;
 }
 
 export interface AuthOption {
@@ -406,6 +407,10 @@ export interface SessionInfo {
   identity: string;
   authMode: string;
   tokenExpiresAt?: number | null;
+}
+
+export interface TabSettings {
+  style: string;
 }
 
 export interface TestConnectionParams {

@@ -489,6 +489,47 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Null(store.Settings.LastSeenVersion);
     }
 
+    [Theory]
+    [InlineData("twoLine")]
+    [InlineData("fromANewerVersion")]
+    public void Tab_style_defaults_to_grouped_and_any_preset_name_round_trips(string style)
+    {
+        var store = new ConfigStore(_path);
+        Assert.Equal("grouped", store.Settings.Tabs.Style);
+
+        store.SaveSettings(store.Settings with { Tabs = new TabSettings(style) });
+
+        Assert.Equal(style, new ConfigStore(_path).Settings.Tabs.Style);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("two line")]
+    [InlineData("grouped\n")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzabcdefg")]
+    public void A_tab_style_that_is_not_a_name_is_rejected(string? style)
+    {
+        var store = new ConfigStore(_path);
+        Assert.Throws<RpcException>(() => store.SaveSettings(store.Settings with { Tabs = new TabSettings(style!) }));
+        Assert.Equal("grouped", store.Settings.Tabs.Style);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{"style":null}""")]
+    [InlineData("""{"style":"two line"}""")]
+    public void A_bad_stored_tab_style_loads_as_grouped(string tabs)
+    {
+        WriteEncrypted("""{"config":{"environments":[]},"secrets":{},"settings":{"updateCheck":"never","tabs":TABS}}""".Replace("TABS", tabs));
+
+        var store = new ConfigStore(_path);
+
+        Assert.Equal("grouped", store.Settings.Tabs.Style);
+        Assert.Equal(UpdateCheckModes.Never, store.Settings.UpdateCheck);
+        store.SaveSettings(store.Settings);
+    }
+
     [Fact]
     public void Unknown_row_font_is_rejected()
     {

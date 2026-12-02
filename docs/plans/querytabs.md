@@ -137,12 +137,12 @@ Active section item: background amber `#f2a33a` at 12%, 3px amber inset bar on t
 
 ### Tabs section
 
-Heading `Tab style` 16px 700, then one 12.5px muted line: `How query tabs show which environment and server they belong to. Applies to open tabs straight away.`
+Heading `Tab style` 16px 700, then one 12.5px muted line: `How query tabs show which environment and server they belong to. Applies to open tabs when you save.`
 
 A `role="radiogroup"` grid, `repeat(2, minmax(0, 1fr))`, gap 16px; one column when the panel is under 900px wide. One card per preset, in the order A, B, C, D:
 
 - Card: whole card is the `<label>`, background `#12151b`, 1px `#232833` border, radius 10px, padding 13px. Selected: amber border and a 3px amber ring at 18%.
-- Preview box: 92px tall, radius 6px, hairline border, `aria-hidden`. The preview is the real tab bar and query toolbar rendered with fixed sample data (the Fabrikam set from the mockups) and the preset's spec, scaled to fit. Not an image, so it can never drift from the real tabs.
+- Preview box: 92px tall, radius 6px, hairline border, `aria-hidden`. The preview is the real tab bar and query toolbar rendered with fixed sample data (the Fabrikam set from the mockups) and the preset's spec, scaled to fit. It is inert, and loads when the section is first shown, so it stays out of the start-up JS. Not an image, so it can never drift from the real tabs.
 - Below: radio (amber `accent-color`), name 13.5px 600, one 12px muted description:
   - Environment chip: `Coloured environment pill before the name. Compact and scannable.`
   - Engine badge + colour: `Environment colour edge and the tree's engine badge on every tab.`
@@ -156,15 +156,15 @@ A `role="radiogroup"` grid, `repeat(2, minmax(0, 1fr))`, gap 16px; one column wh
 tabs.style   enum   chip | engine | twoLine | grouped   default grouped
 ```
 
-Stored as the preset name. Unknown values (a newer build's preset) fall back to `grouped` without rewriting the stored value.
+Stored as the preset name. Unknown values (a newer build's preset) fall back to `grouped` without rewriting the stored value. The sidecar therefore checks only that the value looks like a preset name, not that it knows it.
 
 ## Phases
 
 Each phase is its own PR with a change fragment in `changes/`.
 
-1. Tab presentation: `QueryTarget` ids, `TabPresentation` derivation, titles without the counter, the collision rule, the tooltip, the toolbar target. Ships style D only, through `resolveTabStyle` with no setting yet; the spec has only `engineBadge` until phase 3 needs the rest. (#393)
+1. Tab presentation: `QueryTarget` ids, `TabPresentation` derivation, titles without the counter, the collision rule, the tooltip, the toolbar target. Ships style D only, through `resolveTabStyle` with no setting yet. (#393)
 2. Sectioned Settings dialog: General, Explorer, Editor, with today's settings moved across unchanged. No new settings. (#395)
-3. Tabs section and styles A, B and C, with live previews and `tabs.style`.
+3. Tabs section and styles A, B and C, with live previews and `tabs.style`. (#397)
 
 ## Future
 
