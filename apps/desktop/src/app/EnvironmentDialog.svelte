@@ -60,7 +60,7 @@
   <span></span>
   <label class="check"><input type="checkbox" bind:checked={readOnly} /> Read-only (disables every write action beneath it)</label>
 
-  {#if error}<p class="full error">{error}</p>{/if}
+  {#if error}<p class="full error selectable">{error}</p>{/if}
 
   {#snippet footer()}
     <span style:flex="1"></span>

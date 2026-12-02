@@ -6,6 +6,7 @@
   import SeekBox from "../app/SeekBox.svelte";
   import type { SeekHost, SeekIndex, SeekRow } from "../app/seek";
   import { exportBase, folderOf, numberedExportPaths, rememberExportDir, suggestExportPath, toCsv, toJson } from "./export";
+  import Messages from "./Messages.svelte";
   import QueryEditor from "./QueryEditor.svelte";
   import QueryToolbar from "./QueryToolbar.svelte";
   import ResultGrid from "./ResultGrid.svelte";
@@ -198,7 +199,7 @@
         <button class="small" onclick={exportAll} disabled={tab.running}>Export all...</button>
       {/if}
     </div>
-    {#if exportError}<p class="error banner">{exportError}</p>{/if}
+    {#if exportError}<p class="error banner selectable">{exportError}</p>{/if}
     {#if confirmingSave}
       <p class="banner save-confirm" role="alert">
         Saving all rows runs the query again and writes every row straight to a file. Only a single SELECT can be saved
@@ -222,21 +223,9 @@
           <p class="muted pad">No columns.</p>
         {/if}
       {:else if tab.view === -1}
-        <div class="messages">
-          {#each tab.messages as m (m.id)}
-            {#if m.at}
-              <button class="row error ghost" title="Show in the editor" onclick={() => workspace.reveal(tab, m)}
-                ><span class="muted time">{(m.elapsedMs / 1000).toFixed(2)} s</span>{m.text}</button
-              >
-            {:else}
-              <div class:error={m.kind === "error"}><span class="muted time">{(m.elapsedMs / 1000).toFixed(2)} s</span>{m.text}</div>
-            {/if}
-          {/each}
-          {#if tab.error && !tab.messages.some((m) => m.kind === "error")}<div class="error">{tab.error}</div>{/if}
-          {#if !tab.messages.length && !tab.error}
-            {#if tab.running}{@render waiting()}{:else}<p class="muted">No messages.</p>{/if}
-          {/if}
-        </div>
+        <Messages messages={tab.messages} error={tab.error} onReveal={(m) => workspace.reveal(tab, m)}>
+          {#snippet empty()}{#if tab.running}{@render waiting()}{:else}<p class="muted">No messages.</p>{/if}{/snippet}
+        </Messages>
       {:else if tab.running}
         {@render waiting()}
       {:else}
@@ -315,40 +304,8 @@
     flex: 1;
     min-height: 0;
   }
-  .messages {
-    height: 100%;
-    overflow: auto;
-    padding: 8px 12px;
-    font: var(--fs-sm)/1.6 var(--font-mono);
-    user-select: text;
-  }
-  .time {
-    display: inline-block;
-    width: 64px;
-    text-indent: 0;
-  }
-  /* Postgres errors carry DETAIL and HINT lines: kept, and hung under the text rather than the time. */
-  .messages > div,
-  .messages > .row {
-    white-space: pre-wrap;
-    padding-left: 64px;
-    text-indent: -64px;
-  }
   .error {
     color: var(--bad);
-  }
-  /* A Messages row that moves the editor's cursor to its error: still reads as a line of text. */
-  .row {
-    display: block;
-    width: 100%;
-    padding: 0;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    user-select: text;
-  }
-  .row:hover {
-    background: var(--bg-hover);
   }
   .banner {
     margin: 0;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ContextMenu, { type MenuItem } from "../app/ContextMenu.svelte";
   import SegmentedLabel from "../app/rows/SegmentedLabel.svelte";
   import type { QueryTab, QueryWorkspace } from "./store.svelte";
 
@@ -15,6 +16,13 @@
    * picker says so with its own entry; without it the select would show its first option, which the tab is not using.
    */
   const offersDefault = $derived(workspace.nodeDatabaseOf(tab) === undefined);
+  /** Right-click on an error whose detail is only a tooltip, which cannot be selected: Copy (#392). */
+  let menu = $state.raw<{ x: number; y: number; items: MenuItem[] }>();
+  function errorMenu(e: MouseEvent, text: string | undefined) {
+    if (!text) return;
+    e.preventDefault();
+    menu = { x: e.clientX, y: e.clientY, items: [{ label: "Copy", run: () => void navigator.clipboard.writeText(text).catch(() => {}) }] };
+  }
 </script>
 
 <div class="toolbar">
@@ -52,8 +60,11 @@
       {#each databaseOptions as name (name)}<option value={name}>{name}</option>{/each}
     </select>
   {/if}
-  {#if tab.databasesError}<span class="databases-error" title="Could not list databases: {tab.databasesError}">Databases unavailable</span>{/if}
-  <button class="link muted" title={status.title ?? "Rebuild completions for this database"} onclick={() => workspace.refreshCatalog(tab)}
+  {#if tab.databasesError}
+    {@const detail = `Could not list databases: ${tab.databasesError}`}
+    <span class="databases-error" role="presentation" title={detail} oncontextmenu={(e) => errorMenu(e, detail)}>Databases unavailable</span>
+  {/if}
+  <button class="link muted" title={status.title ?? "Rebuild completions for this database"} onclick={() => workspace.refreshCatalog(tab)} oncontextmenu={(e) => errorMenu(e, status.title)}
     >{status.text}</button
   >
   <span style:flex="1"></span>
@@ -68,6 +79,10 @@
       >{/if}
   {/if}
 </div>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => (menu = undefined)} />
+{/if}
 
 <style>
   .toolbar {
