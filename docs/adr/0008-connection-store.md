@@ -13,6 +13,8 @@ Environments, connections, their secrets (SQL login passwords, Cosmos account ke
 
 Since 8 Nov 2026 (#241, #196) the temporary file is flushed to disk before the move, and the store it replaces is copied to `store.bin.bak` first. A store that cannot be read is moved aside as before and replaced by that backup when it reads. Settings are checked on load as on save: a stored value a save would refuse loads as its default. Only one Panoptic runs on the default store: a second launch brings the open window forward and exits (tauri-plugin-single-instance); a run with its own store (`PANOPTIC_STORE`) is not limited.
 
+Since 2 Dec 2026 (#403) the text of open query tabs is kept for the next start in a second file, `store.tabs.bin`, encrypted the same way. It is apart from the store because it is rewritten as the user types, and so that turning the setting off deletes it. It holds no secrets of its own, but SQL can contain sensitive values, which is why it is encrypted and can be turned off (docs/query-editor.md, "Reopened tabs").
+
 Entra tokens are not in this file. MSAL caches them in the user profile, also DPAPI-encrypted (`Credentials.cs`, ADR 0007).
 
 ## Amendment

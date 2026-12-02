@@ -100,6 +100,8 @@
   let tabStyle = $state(settings.tabs.style);
   // svelte-ignore state_referenced_locally
   let textSize = $state(settings.appearance.textSize);
+  // svelte-ignore state_referenced_locally
+  let restoreTabs = $state(settings.tabs.restore);
   /** Set once Tabs is first shown: its previews draw the real query tabs, which are not in the start-up JS (#381). */
   let tabStyles = $state<Promise<typeof import("../query/TabStyles.svelte")>>();
   $effect(() => {
@@ -138,7 +140,7 @@
     error = "";
     try {
       const keywordCase = editor.keywordCase === "default" ? null : editor.keywordCase;
-      await onSave({ ...settings, updateCheck, explorer: { ...settings.explorer, showKindBadge, groupByEngine, rowFont }, editor: { ...editor, keywordCase }, tabs: { ...settings.tabs, style: tabStyle }, appearance: { ...settings.appearance, textSize } });
+      await onSave({ ...settings, updateCheck, explorer: { ...settings.explorer, showKindBadge, groupByEngine, rowFont }, editor: { ...editor, keywordCase }, tabs: { ...settings.tabs, style: tabStyle, restore: restoreTabs }, appearance: { ...settings.appearance, textSize } });
       onClose();
     } catch (e) {
       error = String(e instanceof Error ? e.message : e);
@@ -321,6 +323,15 @@
     </div>
 
     <div class="panel" role="tabpanel" id="s-panel-tabs" aria-labelledby="s-tab-tabs" hidden={section !== "tabs"}>
+      <div class="row">
+        <label class="label" for="s-restore-tabs">Reopen tabs</label>
+        <div class="control">
+          <label class="check"><input id="s-restore-tabs" type="checkbox" bind:checked={restoreTabs} /> Bring query tabs back when Panoptic starts</label>
+        </div>
+        <p class="help muted">
+          Their SQL is kept on this computer, encrypted for your Windows account. Queries are not run again. Turning this off deletes what was kept.
+        </p>
+      </div>
       {#await tabStyles then loaded}
         {#if loaded}<loaded.default bind:value={tabStyle} />{/if}
       {:catch e}

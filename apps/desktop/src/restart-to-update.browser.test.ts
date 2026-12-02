@@ -1,10 +1,12 @@
 // Restart now in Settings, in the whole app on the preview's fake sidecar (#402): it asks first when query text would be
-// lost, over the open dialog, and Cancel leaves everything as it was.
+// lost, over the open dialog, and Cancel leaves everything as it was. Tabs that are kept for the next start (#403) are
+// not lost, so it saves them and asks nothing.
 import { unmount } from "svelte";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "./app/app.css";
 import { mountApp } from "./preview/app";
+import { fake } from "./preview/fake-sidecar";
 import type { UpdateState } from "./updates";
 
 const install = vi.hoisted(() => vi.fn(async () => {}));
@@ -23,12 +25,32 @@ afterEach(() => {
   mounted = undefined;
   document.body.innerHTML = "";
   install.mockClear();
+  fake.tabs = [];
 });
 
 const dialogs = () => [...document.querySelectorAll("dialog")].map((d) => d.querySelector("h2")!.textContent);
 
-it("asks over Settings before closing a tab with SQL in it, and Cancel keeps both", async () => {
+it("saves the tabs, then restarts without asking", async () => {
   mounted = await mountApp("query");
+  await userEvent.click(page.getByRole("button", { name: "Settings", exact: true }));
+  await userEvent.click(page.getByRole("tab", { name: "General" }));
+  await userEvent.click(page.getByRole("button", { name: "Check now" }));
+  // Whatever the last second's saves did, the text is safe by the time the installer runs.
+  let atInstall: string[] = [];
+  install.mockImplementationOnce(async () => void (atInstall = fake.tabs.map((t) => t.text)));
+  await userEvent.click(page.elementLocator(document.querySelector("dialog")!).getByRole("button", { name: "Restart now" }));
+  await vi.waitFor(() => expect(install).toHaveBeenCalledOnce());
+  expect(atInstall).toEqual([expect.stringContaining("SELECT TOP (1000)")]);
+  expect(dialogs()).toEqual(["Settings"]);
+});
+
+it("asks over Settings before closing a tab that is not kept, and Cancel keeps both", async () => {
+  mounted = await mountApp("query");
+  await userEvent.click(page.getByRole("button", { name: "Settings", exact: true }));
+  await userEvent.click(page.getByRole("tab", { name: "Tabs" }));
+  await userEvent.click(page.getByLabelText("Bring query tabs back when Panoptic starts"));
+  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+  await vi.waitFor(() => expect(dialogs()).toEqual([]));
   await userEvent.click(page.getByRole("button", { name: "Settings", exact: true }));
   await userEvent.click(page.getByRole("tab", { name: "General" }));
   await userEvent.click(page.getByRole("button", { name: "Check now" }));

@@ -78,6 +78,8 @@ export class QueryTab {
   #editor: EditorText | undefined;
   /** Bumped on every edit, so anything derived from text still follows typing. */
   #edits = $state(0);
+  /** Restored at start and not shown since (#403): a title and text only, with no editor, catalog or database list. */
+  asleep = $state(false);
   running = $state(false);
   /** Save all rows is running again for this tab (#287); saveId cancels it. */
   saving = $state(false);
@@ -134,6 +136,11 @@ export class QueryTab {
   edited(): void {
     this.#edits++;
   }
+
+  /** Changes with anything that is kept for the next start, without reading the text. */
+  get keepKey(): string {
+    return JSON.stringify([this.id, this.#edits, this.title, this.target?.nodeId, this.database]);
+  }
 }
 
 /** How a tab reaches the text of the editor showing it. */
@@ -178,7 +185,7 @@ export type WorkspaceTab = QueryTab | WhatsNewTab | ProblemsTab;
  */
 export class QueryWorkspace {
   tabs = $state<WorkspaceTab[]>([]);
-  activeId = $state<string>();
+  #activeId = $state<string>();
   /** Environment node ids in the tree's order, which the tab strip's segments follow. */
   envOrder = $state.raw<string[]>([]);
   /** tabs.style as stored (docs/plans/querytabs.md, "Settings"). */
@@ -208,6 +215,42 @@ export class QueryWorkspace {
   /** Catalog keys of the databases known on each connection: connection node id, then lower-cased database name. */
   private readonly databaseKeys = new Map<string, Record<string, string>>();
   private readonly fetching = new Set<string>();
+
+  /** The tab in front; undefined with no tabs, or only restored ones nobody has chosen yet. */
+  get activeId(): string | undefined {
+    return this.#activeId;
+  }
+
+  set activeId(id: string | undefined) {
+    this.#activeId = id;
+    const tab = this.active;
+    if (tab?.kind !== "query" || !tab.asleep) return;
+    tab.asleep = false;
+    void this.loadCatalog(tab);
+    void this.loadDatabases(tab);
+  }
+
+  /** Changes when the query tabs kept for the next start do (#403). */
+  get keepKey(): string {
+    return this.tabs.map((t) => (t.kind === "query" ? t.keepKey : "")).join("");
+  }
+
+  /**
+   * Last time's tabs (#403), before any opened meanwhile. None is brought to the front, and each stays asleep until it
+   * is, so twenty of them cost a strip and their text, not twenty editors and forty requests.
+   */
+  restore(saved: { title: string; text: string; target?: QueryTarget; database?: string }[]): void {
+    const tabs = saved.map((s) => {
+      const tab = new QueryTab(s.target, s.text, s.title);
+      tab.asleep = true;
+      if (s.target) {
+        tab.database = s.database;
+        tab.counter = ++this.connected;
+      } else this.unconnected = Math.max(this.unconnected, Number(/^Query (\d+)$/.exec(s.title)?.[1] ?? 0));
+      return tab;
+    });
+    this.tabs.unshift(...tabs);
+  }
 
   get active(): WorkspaceTab | undefined {
     return this.tabs.find((t) => t.id === this.activeId);
@@ -380,7 +423,7 @@ export class QueryWorkspace {
   refreshForScope(node: QueryScope): void {
     this.forgetFailed(node.connection, node.database ?? undefined);
     for (const t of this.tabs) {
-      if (t.kind !== "query" || !t.target || this.scopeOf(t.target).connection !== node.connection) continue;
+      if (t.kind !== "query" || t.asleep || !t.target || this.scopeOf(t.target).connection !== node.connection) continue;
       if (node.database == null || node.database.toLowerCase() === this.databaseOf(t)?.toLowerCase()) this.refreshCatalog(t);
     }
   }

@@ -111,6 +111,20 @@ browser process of a Panoptic that is already open: before 2026-11-08 a bench on
 focused the open app and exited. Run 1 on a new bench profile pays for creating it, as a first launch
 after install does.
 
+### Reopened query tabs vs main: Home, 2026-12-02 (#403)
+
+Repo release builds of main at cbfdbab and of `feature/restore-tabs`, on a copy of the dev-seeded store, 10 runs each,
+alternating, twice. `-Tabs 20` brings back 20 query tabs of about 2 KB, spread over the store's 20 connections.
+
+| Build | Launch to first paint (median ms) | Launch to tree rendered (median ms) | Tree rendered to tabs painted (median ms) | Idle working set (median MB) |
+| --- | --- | --- | --- | --- |
+| main | 433 / 444.5 | 399 / 410 | | 453.4 / 454.9 |
+| branch, 20 tabs | 434.5 / 434.5 | 400.5 / 404 | 82.5 / 84 | 458.4 / 459.2 |
+
+The tabs cost nothing before first paint and about 5 MB idle. Idle memory is over its 450 MB budget, but main already is
+without them: the sidecar is at 72 MB, over its own 60 MB budget, where it was 39 MB on 2026-11-08 (on another store). That
+belongs to #190.
+
 ### JIT sidecar, both machines
 
 Medians of a `-Suite startup -Runs 10` run. Home is a repo release build (`pnpm tauri build

@@ -15,7 +15,7 @@ const settings = {
   updateCheck: "startup",
   explorer: { showKindBadge: true, rowFont: "mono", groupByEngine: true },
   editor: { intellisense: true, keywordCase: null, autoRefreshOnDdl: true, warnUnknownNames: true, catalogSampleDocs: 100, maxRows: 100000 },
-  tabs: { style: "grouped" },
+  tabs: { style: "grouped", restore: true },
   appearance: { textSize: 14 },
 } as AppSettings;
 
@@ -191,6 +191,7 @@ describe("Settings dialog layout", () => {
       "Complete names and show details on hover",
       "Refresh IntelliSense after CREATE, ALTER or DROP",
       "Warn before running",
+      "Bring query tabs back when Panoptic starts",
     ]);
   });
 
@@ -278,10 +279,10 @@ describe("Settings dialog layout", () => {
     expect(props.onImportConnections).toHaveBeenCalledOnce();
   });
 
-  it("keeps helper text only on Connections, Text size, Row limit and Cosmos sample size", () => {
+  it("keeps helper text only on Connections, Text size, Row limit, Cosmos sample size and Reopen tabs", () => {
     const { dialog } = show(upToDate);
     const helped = [...dialog.querySelectorAll(".help")].map((h) => text(h.closest(".row")!.querySelector(".label")));
-    expect(helped).toEqual(["Connections", "Text size", "Row limit", "Cosmos sample size"]);
+    expect(helped).toEqual(["Connections", "Text size", "Row limit", "Cosmos sample size", "Reopen tabs"]);
     expect(dialog.textContent).not.toContain("Checks GitHub Releases once each time");
     for (const h of dialog.querySelectorAll(".help")) expect(getComputedStyle(h).fontSize).toBe("12px");
   });
@@ -298,7 +299,7 @@ describe("Settings dialog layout", () => {
     /** Opens Tabs and waits for its panel, which loads on demand. */
     async function showTabs(style = "grouped", over: Record<string, unknown> = {}) {
       registerKinds(BUILTIN_KINDS);
-      const shown = show(upToDate, { settings: { ...settings, tabs: { style } }, ...over });
+      const shown = show(upToDate, { settings: { ...settings, tabs: { style, restore: true } }, ...over });
       open("Tabs");
       await vi.waitFor(() => expect(radios()).toHaveLength(4));
       flushSync();
@@ -312,6 +313,17 @@ describe("Settings dialog layout", () => {
         "Environment chip", "Engine badge + colour", "Two-line", "Grouped by environment Default",
       ]);
       expect(checked()).toEqual(["engine"]);
+    });
+
+    it("turns reopening tabs off on Save (#403)", async () => {
+      const { props } = await showTabs();
+      const box = document.querySelector<HTMLInputElement>("#s-restore-tabs")!;
+      expect(box.checked).toBe(true);
+      await userEvent.click(box);
+      expect(props.onSave).not.toHaveBeenCalled();
+      save();
+      await vi.waitFor(() => expect(props.onSave).toHaveBeenCalled());
+      expect(savedStyle(props)).toEqual({ style: "grouped", restore: false });
     });
 
     it("saves the style whose card was clicked, preview included", async () => {
@@ -329,7 +341,7 @@ describe("Settings dialog layout", () => {
       expect(props.onSave).not.toHaveBeenCalled();
       save();
       await vi.waitFor(() => expect(props.onSave).toHaveBeenCalled());
-      expect(savedStyle(props)).toEqual({ style: "twoLine" });
+      expect(savedStyle(props)).toEqual({ style: "twoLine", restore: true });
     });
 
     it("shows a newer version's style as grouped, and keeps it when something else is saved", async () => {
@@ -337,7 +349,7 @@ describe("Settings dialog layout", () => {
       expect(checked()).toEqual(["grouped"]);
       save();
       await vi.waitFor(() => expect(props.onSave).toHaveBeenCalled());
-      expect(savedStyle(props)).toEqual({ style: "fromANewerVersion" });
+      expect(savedStyle(props)).toEqual({ style: "fromANewerVersion", restore: true });
     });
 
     it("previews each style with the real strip and toolbar, out of reach of keyboard and screen reader", async () => {

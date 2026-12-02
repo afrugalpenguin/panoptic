@@ -9,7 +9,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { createUpdateChecker, currentVersion, installPendingUpdate, type UpdateState } from "../updates";
   import { parseChangelog, sectionsSince, type ChangelogSection } from "../whats-new";
-  import { createApi, type Api, type AppConfig, type AppSettings, type ConnectionConfig, type DeviceCodePrompt, type EnvironmentConfig, type KindDescription, type TreeNode } from "./api";
+  import { createApi, type Api, type AppConfig, type AppSettings, type QueryTemplate, type ConnectionConfig, type DeviceCodePrompt, type EnvironmentConfig, type KindDescription, type TreeNode } from "./api";
   import { kindBadge, kindDescription, registerKinds } from "./kinds";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { confirmText, readOnlyMoveText, restartText, type ConfirmText } from "./confirm";
@@ -37,7 +37,8 @@
   import { preloadMonaco, warmEditorWhenIdle } from "../query/preload";
   import { intellisense, syncCatalogs } from "../query/intellisense/shared";
   import { QueryWorkspace, type QueryTab } from "../query/store.svelte";
-  import type { TabLook } from "../query/types";
+  import type { TabKeeper } from "../query/tab-keeper";
+  import type { QueryTarget, TabLook } from "../query/types";
   import { applyTextSize, DEFAULT_TEXT_SIZE, rememberedTextSize } from "../text-size";
   import SettingsDialog from "./SettingsDialog.svelte";
   import StatusBar from "./StatusBar.svelte";
@@ -96,7 +97,7 @@
     updateCheck: "startup",
     explorer: { showKindBadge: true, rowFont: "mono", envOrder: [], groupByEngine: true },
     editor: { intellisense: true, catalogSampleDocs: 50, autoRefreshOnDdl: true, warnUnknownNames: true, maxRows: 100_000 },
-    tabs: { style: "grouped" },
+    tabs: { style: "grouped", restore: true },
     appearance: { textSize: DEFAULT_TEXT_SIZE },
   });
   const checkForUpdates = createUpdateChecker((s) => (update = s));
@@ -205,6 +206,10 @@
     saveAll: (request) => api!.saveAll(request),
   });
 
+  /** Keeps the open query tabs for the next start (#403). Loaded by restoreTabs, out of the start-up JS (#381). */
+  let keeper = $state.raw<TabKeeper>();
+  $effect(() => keeper?.changed(workspace.keepKey));
+
   // Editor settings apply to open tabs without a restart (docs/query-editor.md, "Settings").
   $effect(() => {
     workspace.editor = settings.editor;
@@ -222,12 +227,16 @@
       if (!isAbortError(e.reason)) reportProblem("Unexpected error", e.reason);
     };
     window.addEventListener("unhandledrejection", onUnhandled);
-    // A downloaded update installs as the window closes, so it is not downloaded again next launch (#42). The window
-    // closes once this resolves; installing exits the process first.
+    // As the window closes, the last edits are kept (#403), then a downloaded update installs, so it is not downloaded
+    // again next launch (#42). In that order: installing stops the engine and exits the process. The window closes once
+    // this resolves.
     let unlistenClose: (() => void) | undefined;
     try {
       getCurrentWindow()
-        .onCloseRequested(async () => void (await installPendingUpdate()))
+        .onCloseRequested(async () => {
+          await keeper?.flush();
+          await installPendingUpdate();
+        })
         .then((u) => (unlistenClose = u), () => {});
     } catch {
       // Not in the desktop shell (the preview): nothing to install.
@@ -242,7 +251,8 @@
   /** Restart now into a downloaded update, from the status bar or Settings; asks first when that loses work (#42, #402). */
   async function restartToUpdate() {
     if (update?.kind !== "ready") return;
-    const text = restartText(workspace.tabs.filter((t) => t.kind === "query"));
+    const kept = (await keeper?.flush()) ?? new Set<string>();
+    const text = restartText(workspace.tabs.filter((t) => t.kind === "query").map((t) => ({ text: t.text, running: t.running, saving: t.saving, kept: kept.has(t.id) })));
     if (text && !(await ask(text))) return;
     await update.install();
   }
@@ -329,6 +339,7 @@
         // Restarted: requests in flight at the exit may have landed errors since, so forget again, then
         // refresh environments and connections.
         model.forgetConnections();
+        keeper?.retry();
         await configChanged();
         return;
       }
@@ -358,7 +369,13 @@
     openedMs = Math.round(sidecarReadyEpochMs - info.mainStartEpochMs);
     const timings = startupTimings(info, ping, { sidecarReadyEpochMs, firstPaintEpochMs: firstPaint, treeRenderedEpochMs });
     startup = startupText(timings, ping);
-    if (info.benchMode === "startup") await finishBenchmark(timings);
+    if (info.benchMode === "startup") {
+      // With tabs to bring back, idle memory is measured with them (bench.ps1 -Tabs). The times above are already taken.
+      await restoreTabs();
+      await tick();
+      await afterPaint();
+      await finishBenchmark({ ...timings, tabsRestored: workspace.tabs.length, tabsRestoredEpochMs: nowEpochMs() });
+    }
     if (info.benchMode === "expand") {
       const { benchExpand } = await import("../bench/expand");
       await finishBenchmark(await benchExpand(model, async () => (await tick(), await afterPaint())));
@@ -372,12 +389,39 @@
     if (settings.appearance.textSize !== rememberedTextSize()) void applyTextSize(settings.appearance.textSize);
     model.setEnvOrder(settings.explorer.envOrder);
     model.setGroupByEngine(settings.explorer.groupByEngine);
+    await restoreTabs();
     const current = await currentVersion();
     update = { kind: "idle", current };
     // After the tree has loaded, so release notes never delay first paint (ADR 0013).
     changelog = parseChangelog(await invoke<string>("changelog_markdown").catch(() => ""));
     await recordVersionSeen(current);
     stopUpdateSchedule = scheduleUpdateChecks(settings.updateCheck, checkForUpdates, { atLaunch: true });
+  }
+
+  /**
+   * Brings back last time's query tabs (#403), after the tree so they never delay it and take its colours and read-only
+   * flags. Nothing is run or connected. If they cannot be read nothing is kept either, so the file is not written over.
+   */
+  async function restoreTabs() {
+    try {
+      const { TabKeeper } = await import("../query/tab-keeper");
+      const what = "Keeping query tabs for the next start";
+      keeper = new TabKeeper({
+        tabs: () => workspace.tabs.filter((t) => t.kind === "query"),
+        save: (tabs) => api!.saveTabs(tabs),
+        failed: (e) => reportProblem(what, e),
+        tooLarge: (tab) => reportProblem(what, new Error(`"${tab.title}" has too much text to keep, so it will not come back when Panoptic restarts.`)),
+      });
+      const { tabs, problem } = await api!.savedTabs();
+      if (problem) reportProblem("Reopening query tabs", new Error(problem));
+      const before = workspace.tabs.length;
+      workspace.restore(
+        tabs.map(({ tab, target }) => ({ title: tab.title, text: tab.text, database: tab.database ?? undefined, target: target ? queryTarget(tab.nodeId!, tab.title, target) : undefined })),
+      );
+      if (settings.tabs.restore) keeper.start(before === 0 ? workspace.keepKey : undefined);
+    } catch (e) {
+      reportProblem("Reopening query tabs. Open tabs are not being kept for the next start", e);
+    }
   }
 
   /**
@@ -418,7 +462,10 @@
   }
 
   async function saveSettings(next: AppSettings) {
+    const kept = settings.tabs.restore;
     settings = await api!.saveSettings(next);
+    if (!settings.tabs.restore) keeper?.stop();
+    else if (!kept) keeper?.start();
     workspace.tabStyle = settings.tabs.style;
     void applyTextSize(settings.appearance.textSize);
     // Explorer settings re-render the tree; nothing is reloaded.
@@ -704,6 +751,11 @@
     };
   }
 
+  /** What a tab on a node runs against, as the sidecar resolved it and the tree shows it. */
+  function queryTarget(nodeId: string, label: string, { scope, language, capabilities }: QueryTemplate): QueryTarget {
+    return { nodeId, label, connection: scope.connectionLabel, ...tabLook(scope.connection), language, capabilities, scope };
+  }
+
   /** Opens a query tab against a row's node: New query, a script (#406), or Select top 1000 which also runs it. */
   function openQuery(row: Row, action: TabAction) {
     if (row.type !== "node") return;
@@ -723,19 +775,8 @@
     try {
       // The sidecar resolves the tab's scope (connection, database, container) and names from the node id.
       const template = await api.queryTemplate(n.id, action);
-      const scope = template.scope;
-      const tab = workspace.open(
-        {
-          nodeId: n.id,
-          label: action === "newQuery" ? (scope?.label ?? n.label) : n.label,
-          connection: scope?.connectionLabel ?? "",
-          ...tabLook(scope.connection),
-          language: template.language,
-          capabilities: template.capabilities,
-          scope,
-        },
-        template.text ?? "",
-      );
+      const label = action === "newQuery" ? template.scope.label : n.label;
+      const tab = workspace.open(queryTarget(n.id, label, template), template.text ?? "");
       remember(n.id, n.label);
       if (action === "selectTop") void workspace.run(tab);
     } catch (e) {
@@ -809,16 +850,7 @@
     if (!api) return;
     try {
       const template = await api.queryTemplate(host.id, "newQuery");
-      const scope = template.scope;
-      workspace.connect(tab, {
-        nodeId: host.id,
-        label: scope?.label ?? host.name,
-        connection: scope?.connectionLabel ?? "",
-        ...tabLook(scope.connection),
-        language: template.language,
-        capabilities: template.capabilities,
-        scope,
-      });
+      workspace.connect(tab, queryTarget(host.id, template.scope.label, template));
       remember(host.id, host.name);
     } catch (e) {
       lastLoad = { id: host.id, label: host.name, count: 0, ms: 0, error: e instanceof Error ? e.message : String(e) };
@@ -861,9 +893,9 @@
     } else void focusSeek();
   }
 
-  /** Ctrl+P: the landing's Seek; with tabs open (no landing to show), Seek opens over the workspace. */
+  /** Ctrl+P: the landing's Seek; with a tab in front (no landing to show), Seek opens over the workspace. */
   async function focusSeek() {
-    if (workspace.tabs.length > 0) {
+    if (workspace.active) {
       seeking = true;
       return;
     }
@@ -981,16 +1013,19 @@
   ></div>
 
   <main class="content">
-    {#if workspace.tabs.length > 0}
-      {#if WorkspaceView}
-        <WorkspaceView
-          {workspace}
-          {seekIndex}
-          onConnect={connectTab}
-          onLinkError={(error) => (lastLoad = { id: "", label: "Open link", count: 0, ms: 0, error })}
-        />
-      {/if}
-    {:else if !selectedRow}
+    <!-- Restored tabs (#403) are a strip over the landing or detail pane until one is chosen. The landing stays mounted as
+         they arrive, so what is being typed into Seek is kept. -->
+    {#if workspace.tabs.length > 0 && WorkspaceView}
+      <WorkspaceView
+        {workspace}
+        {seekIndex}
+        onConnect={connectTab}
+        onLinkError={(error) => (lastLoad = { id: "", label: "Open link", count: 0, ms: 0, error })}
+      />
+    {/if}
+    {#if !workspace.active}
+    <div class="start">
+    {#if !selectedRow}
       <Landing
         bind:this={landing}
         index={seekIndex}
@@ -1010,6 +1045,8 @@
       />
     {:else}
       <DetailPane row={selectedRow} actions={rowMenu(selectedRow, menuContext())} environment={environmentPane(selectedRow)} connection={connectionPane(selectedRow)} />
+    {/if}
+    </div>
     {/if}
   </main>
 
@@ -1142,7 +1179,13 @@
   }
   .content {
     grid-area: content;
+    display: flex;
+    flex-direction: column;
     min-width: 0;
+    min-height: 0;
+  }
+  .start {
+    flex: 1;
     min-height: 0;
   }
   .status-host {

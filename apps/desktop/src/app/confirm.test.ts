@@ -28,11 +28,17 @@ describe("confirmText", () => {
 });
 
 describe("restartText (#402)", () => {
-  const tab = (over = {}) => ({ text: "", running: false, saving: false, ...over });
+  const tab = (over = {}) => ({ text: "", running: false, saving: false, kept: false, ...over });
 
   it("asks nothing when there is nothing to lose", () => {
     expect(restartText([])).toBeUndefined();
     expect(restartText([tab(), tab({ text: "   " })])).toBeUndefined();
+  });
+
+  it("does not count tabs that come back on the next start (#403)", () => {
+    expect(restartText([tab({ text: "SELECT 1", kept: true })])).toBeUndefined();
+    expect(restartText([tab({ text: "SELECT 1", kept: true }), tab({ text: "SELECT 2" })])?.body).toBe("Restarting closes 1 query tab, and its SQL is not saved.");
+    expect(restartText([tab({ text: "SELECT 1", kept: true, running: true })])?.body).toBe("A query is still running. Restarting stops it.");
   });
 
   it("counts the query tabs with text in them", () => {

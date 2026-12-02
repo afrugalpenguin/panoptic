@@ -399,7 +399,7 @@ public sealed class ConfigStore
                 CatalogSampleDocs = editor.CatalogSampleDocs is >= 10 and <= 500 ? editor.CatalogSampleDocs : defaults.CatalogSampleDocs,
                 MaxRows = editor.MaxRows is >= 1_000 and <= 1_000_000 ? editor.MaxRows : defaults.MaxRows,
             },
-            Tabs = TabSettings.IsStyleName(tabs.Style) ? tabs : new TabSettings(),
+            Tabs = TabSettings.IsStyleName(tabs.Style) ? tabs : tabs with { Style = TabSettings.DefaultStyle },
             Appearance = appearance with { TextSize = IsTextSize(appearance.TextSize) ? appearance.TextSize : AppearanceSettings.DefaultTextSize },
         };
         if (repaired != settings) Console.Error.WriteLine("Stored settings had values this version does not accept; they were reset to their defaults.");

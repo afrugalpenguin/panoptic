@@ -7,7 +7,7 @@ public sealed record SidecarInfo(double StartupMs, string Version, string Mode);
 
 public static class Methods
 {
-    public static Dictionary<string, RpcHandler> Create(SidecarInfo info, ConfigStore? store = null, TreeService? tree = null, Query.QueryService? query = null, Catalog.CatalogService? catalog = null, ProbeService? probes = null, ServerInfoService? server = null)
+    public static Dictionary<string, RpcHandler> Create(SidecarInfo info, ConfigStore? store = null, TreeService? tree = null, Query.QueryService? query = null, Catalog.CatalogService? catalog = null, ProbeService? probes = null, ServerInfoService? server = null, TabStore? tabs = null)
     {
         var methods = new Dictionary<string, RpcHandler>
         {
@@ -31,8 +31,43 @@ public static class Methods
         methods["settings.save"] = (p, _) =>
         {
             store.SaveSettings(Rpc.Params(p, SidecarJson.Default.AppSettings));
+            if (!store.Settings.Tabs.Restore) tabs?.Delete();
             return Task.FromResult(Rpc.Result(store.Settings, SidecarJson.Default.AppSettings));
         };
+
+        if (tabs is not null)
+        {
+            // Open query tabs kept for the next start (#403). Their targets are resolved from the connections as they are
+            // now; nothing here contacts a server.
+            methods["tabs.get"] = (_, _) =>
+            {
+                if (!store.Settings.Tabs.Restore) tabs.Delete();
+                var (saved, problem) = tabs.Load();
+                return Task.FromResult(Rpc.Result(new RestoredTabs([.. saved.Select(t => new RestoredTab(t, TargetOf(t)))], problem), SidecarJson.Default.RestoredTabs));
+            };
+
+            // False: the setting is off, so nothing was written.
+            methods["tabs.save"] = (p, _) =>
+            {
+                var written = tabs.Save(Rpc.Params(p, SidecarJson.Default.SavedTabs), () => store.Settings.Tabs.Restore);
+                return Task.FromResult<Action<System.Text.Json.Utf8JsonWriter>>(w => w.WriteBooleanValue(written));
+            };
+
+            QueryTemplateResult? TargetOf(SavedTab tab)
+            {
+                if (tab.NodeId is null) return null;
+                try
+                {
+                    var backend = tree.QueryBackendFor(tree.ResolveTarget(tab.NodeId, tab.Database).Connection, "cannot run queries");
+                    return new QueryTemplateResult(null, backend.EditorLanguage, tree.ScopeOf(tab.NodeId), backend.Capabilities);
+                }
+                catch (RpcException)
+                {
+                    // The connection was removed: the tab comes back with its text, unconnected.
+                    return null;
+                }
+            }
+        }
 
         methods["config.get"] = (_, _) => Task.FromResult(Rpc.Result(store.Config, SidecarJson.Default.AppConfig));
 

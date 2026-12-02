@@ -24,6 +24,10 @@
     WebView2 profile (WEBVIEW2_USER_DATA_FOLDER, kept between benches), so it never shares the browser process of
     an open Panoptic either.
 
+.PARAMETER Tabs
+    startup only: this many query tabs to bring back (#403), of about 2 KB each, spread over the store's connections. Idle
+    memory is then measured with them restored. The tabs kept with the store it copies are never used.
+
 .PARAMETER IdleSec
     startup only: how long after the tree rendered to measure idle memory. 0 skips it and exits at once.
 
@@ -38,6 +42,7 @@ param(
     [int]$Runs = 10,
     [string]$Exe = "$env:LOCALAPPDATA\Panoptic\panoptic.exe",
     [string]$Store,
+    [int]$Tabs = 0,
     [int]$IdleSec = 5,
     [int]$TimeoutSec = 180
 )
@@ -71,6 +76,27 @@ else {
 if ($source) {
     Copy-Item $source (Join-Path $storeDir 'store.bin')
     $storeShown = "a copy of $($source.Replace($env:APPDATA, '%APPDATA%').Replace($env:USERPROFILE, '%USERPROFILE%'))"
+}
+
+# Query tabs to restore, written as the sidecar writes them (TabStore.cs): DPAPI over JSON, beside the store.
+if ($Suite -eq 'startup' -and $Tabs -gt 0) {
+    Add-Type -AssemblyName System.Security
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $user = [Security.Cryptography.DataProtectionScope]::CurrentUser
+    $nodes = @()
+    if ($source) {
+        $plain = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes((Join-Path $storeDir 'store.bin')), $utf8.GetBytes('panoptic.store.v1'), $user)
+        $config = ($utf8.GetString($plain) | ConvertFrom-Json).config
+        $nodes = @(@($config.environments | ForEach-Object { $_.connections }) + @($config.connections) | Where-Object { $_ } | ForEach-Object { "conn:$($_.id)" })
+    }
+    $kept = @(for ($i = 0; $i -lt $Tabs; $i++) {
+        $tab = @{ title = "Query $($i + 1)"; text = "SELECT OrderId, CustomerId, PlacedAt, Total FROM dbo.Orders WHERE OrderId = $i;`n" * 25 }
+        if ($nodes.Count) { $tab.nodeId = $nodes[$i % $nodes.Count] }
+        $tab
+    })
+    $json = ConvertTo-Json @{ tabs = $kept } -Depth 4 -Compress
+    [IO.File]::WriteAllBytes((Join-Path $storeDir 'store.tabs.bin'), [Security.Cryptography.ProtectedData]::Protect($utf8.GetBytes($json), $utf8.GetBytes('panoptic.tabs.v1'), $user))
+    $storeShown += ", $Tabs query tabs to restore on $($nodes.Count) connections"
 }
 
 # The app's process tree: the shell, its sidecar and its WebView2 processes (the browser process is the shell's child;
@@ -143,6 +169,7 @@ for ($i = 1; $i -le $Runs; $i++) {
     if (-not (Test-Path $out)) { throw "Run $i produced no results (exit $($p.ExitCode))" }
     $r = Get-Content $out -Raw | ConvertFrom-Json
     if ($r.error) { throw "Run $i failed: $($r.error)" }
+    if ($Suite -eq 'startup' -and $Tabs -gt 0 -and $r.tabsRestored -ne $Tabs) { throw "Run $i restored $($r.tabsRestored) of $Tabs tabs" }
     $r | Add-Member launchEpochMs $launchEpochMs
     $r | Add-Member memory $memory
     $results += $r
@@ -195,6 +222,10 @@ if ($Suite -eq 'startup') {
     $tree = $results | ForEach-Object { [math]::Round($_.treeRenderedEpochMs - $_.launchEpochMs) }
     Write-Host ("| Launch to tree rendered (ms) | {0} | {1} | {2} |" -f $tree[0], (Get-Median $tree), ($tree | Measure-Object -Maximum).Maximum)
     Write-Host ("| Sidecar process start to ready (ms, {3}) | {0} | {1} | {2} |" -f $sidecar[0], (Get-Median $sidecar), ($sidecar | Measure-Object -Maximum).Maximum, $results[0].sidecarMode)
+    if ($Tabs -gt 0) {
+        $restored = $results | ForEach-Object { [math]::Round($_.tabsRestoredEpochMs - $_.treeRenderedEpochMs) }
+        Write-Host ("| Tree rendered to $Tabs tabs restored and painted (ms) | {0} | {1} | {2} |" -f $restored[0], (Get-Median $restored), ($restored | Measure-Object -Maximum).Maximum)
+    }
     $measured = @($results | Where-Object { $_.memory })
     if ($measured.Count) {
         $mb = { param($bytes) [math]::Round($bytes / 1MB, 1) }
