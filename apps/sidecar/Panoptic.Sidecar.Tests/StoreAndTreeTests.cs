@@ -530,6 +530,35 @@ public sealed class ConfigStoreTests : IDisposable
         store.SaveSettings(store.Settings);
     }
 
+    [Theory]
+    [InlineData(12)]
+    [InlineData(18)]
+    public void Text_size_defaults_to_14_and_round_trips(int size)
+    {
+        var store = new ConfigStore(_path);
+        Assert.Equal(14, store.Settings.Appearance.TextSize);
+
+        store.SaveSettings(store.Settings with { Appearance = new AppearanceSettings(size) });
+
+        Assert.Equal(size, new ConfigStore(_path).Settings.Appearance.TextSize);
+    }
+
+    [Theory]
+    [InlineData(11)]
+    [InlineData(19)]
+    public void A_text_size_out_of_range_is_rejected_and_a_stored_one_loads_as_the_default(int size)
+    {
+        var store = new ConfigStore(_path);
+        Assert.Throws<RpcException>(() => store.SaveSettings(store.Settings with { Appearance = new AppearanceSettings(size) }));
+        Assert.Equal(14, store.Settings.Appearance.TextSize);
+
+        WriteEncrypted("""{"config":{"environments":[]},"secrets":{},"settings":{"updateCheck":"never","appearance":{"textSize":SIZE}}}""".Replace("SIZE", size.ToString()));
+        var loaded = new ConfigStore(_path);
+        Assert.Equal(14, loaded.Settings.Appearance.TextSize);
+        Assert.Equal(UpdateCheckModes.Never, loaded.Settings.UpdateCheck);
+        loaded.SaveSettings(loaded.Settings);
+    }
+
     [Fact]
     public void Unknown_row_font_is_rejected()
     {

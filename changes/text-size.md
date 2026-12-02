@@ -1,0 +1,1 @@
+Added: a Text size setting (Settings, General), from 12 to 18 px, which scales everything together. The default is now 14 px, one more than before; choose 13 px for the old size. Also fixed: letters cut off at the bottom in the explorer, and the environment and connection panes in a narrow window.

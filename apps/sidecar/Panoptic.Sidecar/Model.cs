@@ -314,6 +314,15 @@ public sealed partial record TabSettings(string Style = TabSettings.DefaultStyle
     private static partial System.Text.RegularExpressions.Regex StyleName();
 }
 
+/// <summary>How the whole app looks (docs/design-tokens.md, "Text size").</summary>
+/// <param name="TextSize">The body text's size in px, 12 to 18. The UI scales everything with it.</param>
+public sealed record AppearanceSettings(int TextSize = AppearanceSettings.DefaultTextSize)
+{
+    public const int DefaultTextSize = 14;
+    public const int MinTextSize = 12;
+    public const int MaxTextSize = 18;
+}
+
 public static class KeywordCases
 {
     public const string Lower = "lower";
@@ -336,13 +345,15 @@ public sealed record EditorSettings(bool Intellisense = true, string? KeywordCas
 /// <param name="LastSeenVersion">The app version whose changes the user has been shown (ADR 0013). Null means never
 /// recorded: a fresh install, or a store written before this setting existed.</param>
 public sealed record AppSettings(string UpdateCheck = UpdateCheckModes.Startup, ExplorerSettings? Explorer = null, string? LastSeenVersion = null,
-    EditorSettings? Editor = null, TabSettings? Tabs = null)
+    EditorSettings? Editor = null, TabSettings? Tabs = null, AppearanceSettings? Appearance = null)
 {
     public ExplorerSettings Explorer { get; init; } = Explorer ?? new ExplorerSettings();
 
     public EditorSettings Editor { get; init; } = Editor ?? new EditorSettings();
 
     public TabSettings Tabs { get; init; } = Tabs ?? new TabSettings();
+
+    public AppearanceSettings Appearance { get; init; } = Appearance ?? new AppearanceSettings();
 
     public static AppSettings Default => new();
 }

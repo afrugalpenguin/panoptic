@@ -37,6 +37,7 @@
   import { intellisense, syncCatalogs } from "../query/intellisense/shared";
   import { QueryWorkspace, type QueryTab } from "../query/store.svelte";
   import type { TabLook } from "../query/types";
+  import { applyTextSize, DEFAULT_TEXT_SIZE, rememberedTextSize } from "../text-size";
   import SettingsDialog from "./SettingsDialog.svelte";
   import StatusBar from "./StatusBar.svelte";
   import { environmentOrder, moveEnvironment, moveGroup, stepConnection, TreeModel, UNGROUPED, type EngineSummary, type ExplorerSummary, type LoadReport, type Row } from "./tree-model";
@@ -95,6 +96,7 @@
     explorer: { showKindBadge: true, rowFont: "mono", envOrder: [], groupByEngine: true },
     editor: { intellisense: true, catalogSampleDocs: 50, autoRefreshOnDdl: true, warnUnknownNames: true, maxRows: 100_000 },
     tabs: { style: "grouped" },
+    appearance: { textSize: DEFAULT_TEXT_SIZE },
   });
   const checkForUpdates = createUpdateChecker((s) => (update = s));
   let stopUpdateSchedule = () => {};
@@ -365,6 +367,8 @@
     requestIdleCallback(() => void loadWorkspace(), { timeout: 2000 });
     settings = await api!.settings();
     workspace.tabStyle = settings.tabs.style;
+    // Already applied before the first paint, unless the webview's storage was cleared.
+    if (settings.appearance.textSize !== rememberedTextSize()) void applyTextSize(settings.appearance.textSize);
     model.setEnvOrder(settings.explorer.envOrder);
     model.setGroupByEngine(settings.explorer.groupByEngine);
     const current = await currentVersion();
@@ -415,6 +419,7 @@
   async function saveSettings(next: AppSettings) {
     settings = await api!.saveSettings(next);
     workspace.tabStyle = settings.tabs.style;
+    void applyTextSize(settings.appearance.textSize);
     // Explorer settings re-render the tree; nothing is reloaded.
     model.setEnvOrder(settings.explorer.envOrder);
     model.setGroupByEngine(settings.explorer.groupByEngine);
@@ -1095,7 +1100,7 @@
 <style>
   .shell {
     display: grid;
-    grid-template-columns: var(--tree-w) 4px 1fr;
+    grid-template-columns: var(--tree-w) 4px minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
     grid-template-areas:
       "banner banner banner"

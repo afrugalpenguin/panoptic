@@ -13,6 +13,11 @@ export interface AppSettings {
   explorer: ExplorerSettings;
   editor: EditorSettings;
   tabs: TabSettings;
+  appearance: AppearanceSettings;
+}
+
+export interface AppearanceSettings {
+  textSize: number;
 }
 
 export interface AuthOption {

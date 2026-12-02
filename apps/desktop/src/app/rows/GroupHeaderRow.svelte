@@ -12,7 +12,7 @@
 <style>
   .name {
     color: var(--text-muted);
-    font: 600 var(--fs-md)/1 var(--font-ui);
+    font: 600 var(--fs-md)/1.4 var(--font-ui);
   }
   .count {
     margin-left: auto;

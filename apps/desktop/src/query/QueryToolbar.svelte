@@ -92,6 +92,12 @@
     padding: 6px 10px;
     border-bottom: 1px solid var(--border);
     font-size: var(--fs-sm);
+    /* Always one line, so the editor does not move when a run ends; the endpoint gives way first. */
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .toolbar > :global(:not(.target)) {
+    flex-shrink: 0;
   }
   .toolbar button {
     padding: 2px 14px;

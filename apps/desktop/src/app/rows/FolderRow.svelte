@@ -26,7 +26,7 @@
   }
   .name {
     color: var(--tree-folder);
-    font: 12.5px/1 var(--font-ui);
+    font: 12.5px/1.4 var(--font-ui);
     overflow: hidden;
     white-space: nowrap;
   }
