@@ -1,0 +1,1 @@
+Changed: the Settings dialog has a section list (General, Explorer, Editor) in place of one long column, and reopens on the section you last used. Row limit and Cosmos sample size are in Editor, under Results.

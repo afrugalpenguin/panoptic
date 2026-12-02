@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  const SECTIONS = [
+    { id: "general", label: "General" },
+    { id: "explorer", label: "Explorer" },
+    { id: "editor", label: "Editor" },
+  ] as const;
+  type Section = (typeof SECTIONS)[number]["id"];
+  /** The section last open, until the app closes. */
+  let lastSection: Section = "general";
+</script>
+
 <script lang="ts">
   import type { UpdateCheckMode } from "../update-schedule";
   import type { UpdateState } from "../updates";
@@ -29,6 +40,21 @@
     onImportConnections: () => Promise<void>;
     onClose: () => void;
   } = $props();
+
+  let section = $state<Section>(lastSection);
+  function show(id: Section) {
+    section = lastSection = id;
+  }
+  /** The section list's keys, as in any vertical tab list: the arrows wrap, and focus opens. */
+  function onSectionKey(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+    const at = SECTIONS.findIndex((s) => s.id === section);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1 + SECTIONS.length, Home: 0, End: SECTIONS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = SECTIONS[to % SECTIONS.length].id;
+    show(next);
+    e.currentTarget.querySelector<HTMLElement>(`#s-tab-${next}`)?.focus();
+  }
 
   let backupStatus = $state("");
   async function exportConnections() {
@@ -108,151 +134,205 @@
   }
 </script>
 
-<Dialog title="Settings" wide {onClose}>
-  <div class="full settings">
-    <section>
-      <h3>General</h3>
-      <div class="row updates">
-        <span class="label">Updates</span>
-        <div class="control line">
-          <span class="status" title={[status.text, status.tail].filter(Boolean).join(" ")}>
-            {#if status.ok}<svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}{status.text}{#if status.tail}<span class="muted">{" " + status.tail}</span>{/if}
-          </span>
-          <span class="links">
-            <button type="button" class="link" disabled={update?.kind === "checking" || update?.kind === "downloading"} onclick={onCheckNow}>Check now</button>
-            <span class="muted" aria-hidden="true">·</span>
-            <button
-              type="button"
-              class="link"
-              disabled={!hasChangelog}
-              title={hasChangelog ? "Release notes for every version" : "This build has no release notes"}
-              onclick={onWhatsNew}>What's new</button
+<Dialog title="Settings" sectioned {onClose}>
+  <div class="settings">
+    <div class="sections" role="tablist" tabindex="-1" aria-label="Settings sections" aria-orientation="vertical" onkeydown={onSectionKey}>
+      {#each SECTIONS as s (s.id)}
+        <button
+          type="button"
+          class="ghost"
+          role="tab"
+          id="s-tab-{s.id}"
+          aria-controls="s-panel-{s.id}"
+          aria-selected={section === s.id}
+          tabindex={section === s.id ? 0 : -1}
+          data-autofocus={section === s.id ? "" : undefined}
+          onclick={() => show(s.id)}>{s.label}</button
+        >
+      {/each}
+    </div>
+
+    <!-- Every panel stays mounted, so what was changed in one is kept while another shows. -->
+    <div class="panel" role="tabpanel" id="s-panel-general" aria-labelledby="s-tab-general" hidden={section !== "general"}>
+      <section>
+        <h3>General</h3>
+        <div class="row updates">
+          <span class="label">Updates</span>
+          <div class="control line">
+            <span class="status" title={[status.text, status.tail].filter(Boolean).join(" ")}>
+              {#if status.ok}<svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}{status.text}{#if status.tail}<span class="muted">{" " + status.tail}</span>{/if}
+            </span>
+            <span class="links">
+              <button type="button" class="link" disabled={update?.kind === "checking" || update?.kind === "downloading"} onclick={onCheckNow}>Check now</button>
+              <span class="muted" aria-hidden="true">·</span>
+              <button
+                type="button"
+                class="link"
+                disabled={!hasChangelog}
+                title={hasChangelog ? "Release notes for every version" : "This build has no release notes"}
+                onclick={onWhatsNew}>What's new</button
+              >
+            </span>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="s-updates">Check for updates</label>
+          <div class="control">
+            <select id="s-updates" bind:value={updateCheck}>
+              {#each MODES as m}<option value={m.value}>{m.label}</option>{/each}
+            </select>
+          </div>
+        </div>
+        <div class="row connections">
+          <span class="label">Connections</span>
+          <div class="control">
+            <span class="links">
+              <button type="button" class="link" onclick={exportConnections}>Export to a file</button>
+              <span class="muted" aria-hidden="true">·</span>
+              <button type="button" class="link" onclick={importConnections}>Import from a backup</button>
+            </span>
+          </div>
+          <p class="help muted">{backupStatus || "Environments and connections only. Passwords and keys are never included."}</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="panel" role="tabpanel" id="s-panel-explorer" aria-labelledby="s-tab-explorer" hidden={section !== "explorer"}>
+      <section>
+        <h3>Explorer</h3>
+        <div class="row">
+          <label class="label" for="s-badges">Engine badges</label>
+          <div class="control">
+            <label class="check"><input id="s-badges" type="checkbox" bind:checked={showKindBadge} /> Show S, C, Sy badges on connections</label>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="s-group-engine">Group by engine</label>
+          <div class="control">
+            <label class="check"><input id="s-group-engine" type="checkbox" bind:checked={groupByEngine} /> Keep each engine's connections together</label>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="s-font">Row font</label>
+          <div class="control">
+            <select id="s-font" bind:value={rowFont}>
+              <option value="mono">Monospace</option>
+              <option value="ui">UI font</option>
+            </select>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="panel" role="tabpanel" id="s-panel-editor" aria-labelledby="s-tab-editor" hidden={section !== "editor"}>
+      <section>
+        <h3>Editor</h3>
+        <div class="row">
+          <label class="label" for="s-intellisense">IntelliSense</label>
+          <div class="control">
+            <label class="check"
+              ><input id="s-intellisense" type="checkbox" bind:checked={editor.intellisense} /> Complete names and show details on hover</label
             >
-          </span>
+          </div>
         </div>
-      </div>
-      <div class="row">
-        <label class="label" for="s-updates">Check for updates</label>
-        <div class="control">
-          <select id="s-updates" bind:value={updateCheck}>
-            {#each MODES as m}<option value={m.value}>{m.label}</option>{/each}
-          </select>
+        <div class="row">
+          <label class="label" for="s-ddl">Refresh after DDL</label>
+          <div class="control">
+            <label class="check"
+              ><input id="s-ddl" type="checkbox" bind:checked={editor.autoRefreshOnDdl} disabled={!editor.intellisense} /> Refresh IntelliSense after CREATE,
+              ALTER or DROP</label
+            >
+          </div>
         </div>
-      </div>
-      <div class="row connections">
-        <span class="label">Connections</span>
-        <div class="control">
-          <span class="links">
-            <button type="button" class="link" onclick={exportConnections}>Export to a file</button>
-            <span class="muted" aria-hidden="true">·</span>
-            <button type="button" class="link" onclick={importConnections}>Import from a backup</button>
-          </span>
+        <div class="row">
+          <label class="label" for="s-unknown">Unknown names</label>
+          <div class="control">
+            <label class="check"
+              ><input id="s-unknown" type="checkbox" bind:checked={editor.warnUnknownNames} disabled={!editor.intellisense} /> Warn before running</label
+            >
+          </div>
         </div>
-        <p class="help muted">{backupStatus || "Environments and connections only. Passwords and keys are never included."}</p>
-      </div>
-    </section>
+        <div class="row">
+          <label class="label" for="s-case">Keyword case</label>
+          <div class="control">
+            <select id="s-case" bind:value={editor.keywordCase} disabled={!editor.intellisense}>
+              <option value="default">Default (lower for SQL, upper for Cosmos)</option>
+              <option value="lower">lower</option>
+              <option value="upper">UPPER</option>
+              <option value="preserve">As listed</option>
+            </select>
+          </div>
+        </div>
+      </section>
 
-    <section>
-      <h3>Explorer</h3>
-      <div class="row">
-        <label class="label" for="s-badges">Engine badges</label>
-        <div class="control">
-          <label class="check"><input id="s-badges" type="checkbox" bind:checked={showKindBadge} /> Show S, C, Sy badges on connections</label>
+      <section>
+        <h3>Results</h3>
+        <div class="row">
+          <label class="label" for="s-max-rows">Row limit</label>
+          <div class="control">
+            <input id="s-max-rows" type="number" min="1000" max="1000000" step="1000" bind:value={editor.maxRows} />
+          </div>
+          <p class="help muted">Rows kept per result set; the script still runs to the end. A single SELECT past this can be saved in full with Save all rows.</p>
         </div>
-      </div>
-      <div class="row">
-        <label class="label" for="s-group-engine">Group by engine</label>
-        <div class="control">
-          <label class="check"><input id="s-group-engine" type="checkbox" bind:checked={groupByEngine} /> Keep each engine's connections together</label>
+        <div class="row">
+          <label class="label" for="s-sample">Cosmos sample size</label>
+          <div class="control">
+            <input id="s-sample" type="number" min="10" max="500" step="10" bind:value={editor.catalogSampleDocs} disabled={!editor.intellisense} />
+          </div>
+          <p class="help muted">Documents read from each container to learn its property paths.</p>
         </div>
-      </div>
-      <div class="row">
-        <label class="label" for="s-font">Row font</label>
-        <div class="control">
-          <select id="s-font" bind:value={rowFont}>
-            <option value="mono">Monospace</option>
-            <option value="ui">UI font</option>
-          </select>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h3>Editor</h3>
-      <div class="row">
-        <label class="label" for="s-intellisense">IntelliSense</label>
-        <div class="control">
-          <label class="check"
-            ><input id="s-intellisense" type="checkbox" bind:checked={editor.intellisense} /> Complete names and show details on hover</label
-          >
-        </div>
-      </div>
-      <div class="row">
-        <label class="label" for="s-ddl">Refresh after DDL</label>
-        <div class="control">
-          <label class="check"
-            ><input id="s-ddl" type="checkbox" bind:checked={editor.autoRefreshOnDdl} disabled={!editor.intellisense} /> Refresh IntelliSense after CREATE,
-            ALTER or DROP</label
-          >
-        </div>
-      </div>
-      <div class="row">
-        <label class="label" for="s-unknown">Unknown names</label>
-        <div class="control">
-          <label class="check"
-            ><input id="s-unknown" type="checkbox" bind:checked={editor.warnUnknownNames} disabled={!editor.intellisense} /> Warn before running</label
-          >
-        </div>
-      </div>
-      <div class="row">
-        <label class="label" for="s-case">Keyword case</label>
-        <div class="control">
-          <select id="s-case" bind:value={editor.keywordCase} disabled={!editor.intellisense}>
-            <option value="default">Default (lower for SQL, upper for Cosmos)</option>
-            <option value="lower">lower</option>
-            <option value="upper">UPPER</option>
-            <option value="preserve">As listed</option>
-          </select>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h3>Results</h3>
-      <div class="row">
-        <label class="label" for="s-max-rows">Row limit</label>
-        <div class="control">
-          <input id="s-max-rows" type="number" min="1000" max="1000000" step="1000" bind:value={editor.maxRows} />
-        </div>
-        <p class="help muted">Rows kept per result set; the script still runs to the end. A single SELECT past this can be saved in full with Save all rows.</p>
-      </div>
-      <div class="row">
-        <label class="label" for="s-sample">Cosmos sample size</label>
-        <div class="control">
-          <input id="s-sample" type="number" min="10" max="500" step="10" bind:value={editor.catalogSampleDocs} disabled={!editor.intellisense} />
-        </div>
-        <p class="help muted">Documents read from each container to learn its property paths.</p>
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
 
-  {#if error}<p class="full error">{error}</p>{/if}
-
   {#snippet footer()}
-    <span style:flex="1"></span>
+    <span class="error" role="alert">{error}</span>
     <button type="button" onclick={onClose}>Cancel</button>
     <button type="button" class="primary" disabled={saving} onclick={save}>Save</button>
   {/snippet}
 </Dialog>
 
 <style>
-  /* One grid for every row (#360): a fixed label column, then the control. Helper text sits under its control. */
+  /* A fixed height, so the dialog keeps its size from one section to the next; a small window scrolls the panel. */
   .settings {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    height: min(440px, calc(100vh - 180px));
+  }
+  .sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-5) 0;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+  .sections button {
+    flex: none;
+    padding: var(--space-3) 18px;
+    border-radius: 0;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .sections button[aria-selected="true"] {
+    color: var(--text);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--action-primary) 12%, transparent);
+    box-shadow: inset 3px 0 0 var(--action-primary);
+  }
+  .panel {
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
+    padding: var(--space-7) var(--space-8);
+    overflow-y: auto;
   }
+  .panel[hidden] {
+    display: none;
+  }
+  /* One grid for every row (#360): a fixed label column, then the control. Helper text sits under its control. */
   section {
+    max-width: 720px;
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
@@ -319,7 +399,9 @@
     white-space: nowrap;
   }
   .error {
-    margin: 0;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--bad);
   }
   .check {

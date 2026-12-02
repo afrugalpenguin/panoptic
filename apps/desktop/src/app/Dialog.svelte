@@ -8,6 +8,7 @@
     children,
     footer,
     wide = false,
+    sectioned = false,
     closeOnBackdrop = false,
   }: {
     title: string;
@@ -15,6 +16,8 @@
     children: Snippet;
     footer: Snippet;
     wide?: boolean;
+    /** The widest size, with a body the content lays out itself, edge to edge (Settings). */
+    sectioned?: boolean;
     /** Off by default: a click outside a form dialog would lose what was typed. */
     closeOnBackdrop?: boolean;
   } = $props();
@@ -35,6 +38,7 @@
 <dialog
   bind:this={dialog}
   class:wide
+  class:sectioned
   oncancel={(e) => (e.preventDefault(), onClose())}
   onclick={(e) => closeOnBackdrop && e.target === dialog && onClose()}
 >
@@ -58,6 +62,17 @@
   }
   dialog.wide {
     width: min(760px, calc(100vw - 32px));
+  }
+  dialog.sectioned {
+    width: min(1200px, 92vw);
+  }
+  .sectioned h2 {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sectioned .body {
+    display: block;
+    padding: 0;
   }
   dialog::backdrop {
     background: var(--backdrop);
