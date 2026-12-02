@@ -8,7 +8,8 @@ import type { ModelInfo } from "./intellisense/providers";
 import { contextAt, isDdl, lineOffset, nameChains, statementsAtLine, tablesIn, tokenize, type Language } from "./intellisense/scanner";
 import type { Suggestion } from "./intellisense/suggest";
 import type { SuggestRequest } from "./intellisense/worker";
-import type { CellValue, MessageNotification, QueryLanguage, QueryScope, QuerySummary, QueryTarget, ResultColumn, RowsNotification, UnknownName } from "./types";
+import { presentTabs, resolveTabStyle, segmentTabs } from "./tab-presentation";
+import type { CellValue, MessageNotification, QueryLanguage, QueryScope, QuerySummary, QueryTarget, ResultColumn, RowsNotification, TabLook, UnknownName } from "./types";
 import type { QuerySaveResult } from "../sidecar-types.generated";
 
 export interface QueryApi {
@@ -47,6 +48,8 @@ const ENGINE_LANGUAGE: Record<QueryLanguage, Language> = { sql: "tsql", cosmos: 
 const PG_TOKEN = /^(?:"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_$]*)(?:\.(?:"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_$]*))*|^\w+/u;
 let nextMessageId = 0;
 
+const lookKey = (l: TabLook) => JSON.stringify([l.envId, l.envName, l.envColor, l.readOnly, l.kind, l.host]);
+
 /**
  * The connection part of a node id (env:x/conn:y) and its database and Cosmos container segments, decoded. Only for
  * targets without a sidecar-resolved scope (QueryTarget.scope); the app passes the sidecar's.
@@ -68,6 +71,8 @@ export class QueryTab {
   /** Undefined for an unconnected "Query N" tab until its picker connects it (docs/query-editor.md). */
   target = $state<QueryTarget>();
   title = $state("");
+  /** Set on connecting, unique among tabs: tells two tabs on one database apart. */
+  counter = $state(0);
   #text = $state("");
   /** The editor showing the tab, if any: its text is read from Monaco when needed, never copied per keystroke (#201). */
   #editor: EditorText | undefined;
@@ -174,8 +179,23 @@ export type WorkspaceTab = QueryTab | WhatsNewTab | ProblemsTab;
 export class QueryWorkspace {
   tabs = $state<WorkspaceTab[]>([]);
   activeId = $state<string>();
+  /** Environment node ids in the tree's order, which the tab strip's segments follow. */
+  envOrder = $state.raw<string[]>([]);
+  /** How each connected query tab reads, by tab id (docs/plans/querytabs.md). */
+  readonly presentations = $derived(
+    presentTabs(
+      this.tabs.flatMap((t) => {
+        if (t.kind !== "query" || !t.target) return [];
+        const { label, connection, envId, envName, envColor, kind = "", host = { prefix: "", core: connection, suffix: "" } } = t.target;
+        return [{ id: t.id, title: label, counter: t.counter, envId, envName, envColor, kind, host }];
+      }),
+      resolveTabStyle(),
+    ),
+  );
+  /** The tab strip, left to right. */
+  readonly segments = $derived(segmentTabs(this.tabs.map((t) => t.id), this.presentations, this.envOrder));
   private readonly byQuery = new Map<string, QueryTab>();
-  private untitled = 0;
+  private connected = 0;
   private unconnected = 0;
 
   constructor(private readonly api: QueryApi) {}
@@ -191,8 +211,9 @@ export class QueryWorkspace {
   }
 
   open(target: QueryTarget, text: string): QueryTab {
-    this.tabs.push(new QueryTab(target, text, `${target.label} (${++this.untitled})`));
+    this.tabs.push(new QueryTab(target, text, target.label));
     const tab = this.tabs[this.tabs.length - 1] as QueryTab;
+    tab.counter = ++this.connected;
     this.activeId = tab.id;
     void this.loadCatalog(tab);
     void this.loadDatabases(tab);
@@ -207,24 +228,31 @@ export class QueryWorkspace {
     return tab;
   }
 
-  /** The picker's choice: the tab keeps its title and text, and loads what a connected tab loads on open. */
+  /** The picker's choice: the tab keeps its text, is named by its target from now on, and loads what a connected tab loads on open. */
   connect(tab: QueryTab, target: QueryTarget): void {
     tab.target = target;
+    tab.counter = ++this.connected;
     void this.loadCatalog(tab);
     void this.loadDatabases(tab);
   }
 
   /**
-   * After a config change: each open tab takes its connection's current environment colour and read-only flag, since
-   * a connection can move while tabs are open and the engine decides read-only from where it is now. look returns
+   * After a config change: each open tab takes its connection's current look and read-only flag, since a connection
+   * can move while tabs are open and the engine decides read-only from where it is now. look returns
    * undefined for a connection it does not know (removed), whose tabs keep what they had.
    */
-  restyle(look: (connection: string) => { envColor?: string; readOnly: boolean } | undefined): void {
+  restyle(look: (connection: string) => TabLook | undefined): void {
     for (const t of this.tabs) {
       if (t.kind !== "query" || !t.target) continue;
       const now = look(this.scopeOf(t.target).connection);
-      if (now && (now.envColor !== t.target.envColor || now.readOnly !== t.target.readOnly)) t.target = { ...t.target, ...now };
+      if (now && lookKey(now) !== lookKey(t.target)) t.target = { ...t.target, ...now };
     }
+  }
+
+  /** The tree's environment order; called on every tree change, so an unchanged order must not redraw the strip. */
+  setEnvOrder(order: string[]): void {
+    // Empty while the tree reloads its root.
+    if (order.length > 0 && order.join("\n") !== this.envOrder.join("\n")) this.envOrder = order;
   }
 
   /** The tab's connection, database and container, as the sidecar resolved them. */
@@ -397,11 +425,14 @@ export class QueryWorkspace {
   close(id: string): void {
     const index = this.tabs.findIndex((t) => t.id === id);
     if (index < 0) return;
+    // The tab shown next is the one beside it in the strip, which is not in open order.
+    const strip = this.segments.flatMap((s) => s.tabIds);
+    const at = strip.indexOf(id);
     const [tab] = this.tabs.splice(index, 1);
     // The tab is gone, so there is nowhere to show a failed cancel (usually the engine stopping, which the status
     // bar already says); it must not surface as an unhandled rejection (#197).
     if (tab.kind === "query" && tab.running) this.cancel(tab).catch((e) => console.warn("Cancelling a closed tab's query failed:", e));
-    if (this.activeId === id) this.activeId = this.tabs[Math.min(index, this.tabs.length - 1)]?.id;
+    if (this.activeId === id) this.activeId = strip[at + 1] ?? strip[at - 1];
   }
 
   /** Runs the tab's text, or only `selection` (which starts at `offset` in it) when the user has selected some. Never throws. */

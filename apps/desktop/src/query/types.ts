@@ -1,5 +1,6 @@
 // The query records come generated from the sidecar (sidecar-types.generated.ts, ADR 0005). The notifications below
 // are written field by field in Query/QueryService.cs, not from records, so they are described here by hand.
+import type { LabelSegments } from "../app/labels";
 import type * as Sidecar from "../sidecar-types.generated";
 
 export interface ResultColumn {
@@ -59,14 +60,28 @@ export type QueryLanguage = "sql" | "cosmos" | "pgsql";
  */
 export type QueryScope = Sidecar.QueryScope;
 
+/**
+ * How a query tab's connection looks in the tree: its environment (none for a connection in no environment), engine and
+ * endpoint. Replaced after every config change (QueryWorkspace.restyle), so open tabs follow a rename or a move.
+ */
+export interface TabLook {
+  /** The environment's node id. */
+  envId?: string;
+  envName?: string;
+  envColor?: string;
+  readOnly: boolean;
+  /** The connection's engine, for its badge. */
+  kind?: string;
+  /** The endpoint as the tree draws it. */
+  host?: LabelSegments;
+}
+
 /** What a query tab runs against, captured when the tab is opened. */
-export interface QueryTarget {
+export interface QueryTarget extends TabLook {
   nodeId: string;
   /** Database, container or connection name shown on the tab. */
   label: string;
   connection: string;
-  envColor?: string;
-  readOnly: boolean;
   language: QueryLanguage;
   /** From query.template. */
   capabilities: QueryCapabilities;

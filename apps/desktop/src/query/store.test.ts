@@ -618,6 +618,67 @@ describe("QueryWorkspace.restyle", () => {
   });
 });
 
+// docs/plans/querytabs.md: what the tab strip draws follows the tabs, the config and the tree's order.
+describe("QueryWorkspace: tab presentation (#393)", () => {
+  const at = (connection: string, env: string, core: string) => ({
+    ...on(connection, "orders"), envId: `env:${env}`, envName: env, envColor: "#e03131", kind: "postgres", host: { prefix: "fabrikam-", core, suffix: "" },
+  });
+  const strip = (ws: QueryWorkspace) => ws.segments.map((s) => [s.envName, s.tabIds.map((id) => ws.presentations.get(id)?.title ?? id)]);
+
+  it("titles a tab with its target alone and groups tabs by environment", () => {
+    const { ws } = setup();
+    ws.envOrder = ["env:uat", "env:prod"];
+    ws.open(at("conn:a", "prod", "eu"), "");
+    ws.open(at("conn:b", "uat", "eu"), "");
+    expect(strip(ws)).toEqual([["uat", ["orders"]], ["prod", ["orders"]]]);
+    ws.envOrder = ["env:prod", "env:uat"];
+    expect(strip(ws).map((s) => s[0])).toEqual(["prod", "uat"]);
+  });
+
+  it("keeps the last environment order while the tree reloads and lists none", () => {
+    const { ws } = setup();
+    ws.setEnvOrder(["env:uat", "env:prod"]);
+    ws.setEnvOrder([]);
+    expect(ws.envOrder).toEqual(["env:uat", "env:prod"]);
+  });
+
+  it("moves a tab to its connection's new environment, under its current name", () => {
+    const { ws } = setup();
+    const tab = ws.open(at("conn:a", "prod", "eu"), "");
+    ws.restyle(() => ({ envId: "env:uat", envName: "Staging", envColor: "#2f9e44", readOnly: false, kind: "postgres", host: { prefix: "", core: "eu2", suffix: "" } }));
+    expect(ws.presentations.get(tab.id)).toMatchObject({ envName: "Staging", envColor: "#2f9e44", host: { core: "eu2" } });
+  });
+
+  it("keeps an unconnected tab apart until it connects, then names it by its target", () => {
+    const { ws } = setup();
+    const tab = ws.openUnconnected();
+    expect(ws.segments).toEqual([{ key: "other", tabIds: [tab.id] }]);
+    ws.connect(tab, at("conn:a", "prod", "eu"));
+    expect(strip(ws)).toEqual([["prod", ["orders"]]]);
+  });
+
+  it("tells two tabs on one database apart, however each was opened", () => {
+    const { ws } = setup();
+    const first = ws.openUnconnected();
+    ws.connect(first, at("conn:a", "prod", "eu"));
+    const second = ws.open(at("conn:a", "prod", "eu"), "");
+    const extra = [first, second].map((t) => ws.presentations.get(t.id)?.disambiguator);
+    expect(extra.every(Boolean)).toBe(true);
+    expect(extra[0]).not.toBe(extra[1]);
+  });
+
+  it("on closing the active tab, shows the one beside it in the strip", () => {
+    const { ws } = setup();
+    ws.envOrder = ["env:prod", "env:uat"];
+    const a = ws.open(at("conn:a", "prod", "eu"), "");
+    ws.open(at("conn:b", "uat", "eu"), "");
+    const c = ws.open(at("conn:a", "prod", "eu"), "");
+    ws.activeId = a.id;
+    ws.close(a.id);
+    expect(ws.activeId).toBe(c.id);
+  });
+});
+
 describe("QueryWorkspace: save all rows (#287)", () => {
   function setupSave(result: { rows: number; cancelled: boolean; error?: string | null; note?: string | null }) {
     const api = {

@@ -110,4 +110,20 @@ describe("toolbar target", () => {
     await show(onDatabase);
     expect(target()).toBe("pg-dev / orders");
   });
+
+  // docs/plans/querytabs.md, "Query toolbar".
+  it("leads with the environment chip and shows the endpoint, with the connection's name on hover", async () => {
+    const look = { envId: "env:prod", envName: "Prod", kind: "postgres", host: { prefix: "fabrikam-", core: "eu", suffix: ".example.com" } };
+    await show({ ...onDatabase, ...look });
+    expect(target()).toBe("Prod fabrikam-eu.example.com / orders");
+    const el = document.querySelector<HTMLElement>(".toolbar .target")!;
+    expect(getComputedStyle(el.querySelector(".env-chip")!).backgroundColor).toBe("rgb(47, 158, 68)");
+    expect(el.querySelector<HTMLElement>(".endpoint")!.title).toBe("pg-dev");
+  });
+
+  it("follows the database picker", async () => {
+    const { workspace, tab } = await show(onDatabase);
+    workspace.setDatabase(tab, "inventory");
+    await vi.waitFor(() => expect(target()).toBe("pg-dev / inventory"));
+  });
 });

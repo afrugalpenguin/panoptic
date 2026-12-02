@@ -34,27 +34,18 @@ function show() {
   return { active, inactive };
 }
 
-/** The accent colour as the browser resolves it, to compare with computed styles. */
-function accent(): string {
-  const probe = document.createElement("span");
-  probe.style.color = "var(--accent)";
-  document.body.append(probe);
-  const color = getComputedStyle(probe).color;
-  probe.remove();
-  return color;
-}
-
 describe("workspace tabs", () => {
-  it("mark the active tab with an accent underline the others lack", () => {
+  it("fill the active tab with a tint the others lack, and embolden its title", () => {
     const { active, inactive } = show();
     expect(active.getAttribute("aria-selected")).toBe("true");
-    expect(getComputedStyle(active).boxShadow).toContain(accent());
-    expect(getComputedStyle(inactive).boxShadow).not.toContain(accent());
+    expect(getComputedStyle(active).backgroundColor).not.toBe(getComputedStyle(inactive).backgroundColor);
+    expect(getComputedStyle(active).fontWeight).toBe("600");
+    expect(getComputedStyle(inactive).fontWeight).toBe("400");
   });
 
-  it("dim the inactive tabs' titles and keep every tab's environment band", () => {
+  it("dim the inactive tabs' titles and keep the environment colour under every tab", () => {
     const { active, inactive } = show();
     expect(getComputedStyle(inactive).color).not.toBe(getComputedStyle(active).color);
-    for (const tab of [active, inactive]) expect(getComputedStyle(tab).boxShadow).toContain("rgb(47, 158, 68)");
+    for (const tab of [active, inactive]) expect(getComputedStyle(tab.parentElement!).borderBottomColor).toBe("rgb(47, 158, 68)");
   });
 });
