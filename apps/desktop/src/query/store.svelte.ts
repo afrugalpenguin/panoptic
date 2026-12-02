@@ -181,6 +181,9 @@ export class QueryWorkspace {
   activeId = $state<string>();
   /** Environment node ids in the tree's order, which the tab strip's segments follow. */
   envOrder = $state.raw<string[]>([]);
+  /** tabs.style as stored (docs/plans/querytabs.md, "Settings"). */
+  tabStyle = $state<string>();
+  readonly tabSpec = $derived(resolveTabStyle(this.tabStyle));
   /** How each connected query tab reads, by tab id (docs/plans/querytabs.md). */
   readonly presentations = $derived(
     presentTabs(
@@ -189,11 +192,11 @@ export class QueryWorkspace {
         const { label, connection, envId, envName, envColor, kind = "", host = { prefix: "", core: connection, suffix: "" } } = t.target;
         return [{ id: t.id, title: label, counter: t.counter, envId, envName, envColor, kind, host }];
       }),
-      resolveTabStyle(),
+      this.tabSpec,
     ),
   );
   /** The tab strip, left to right. */
-  readonly segments = $derived(segmentTabs(this.tabs.map((t) => t.id), this.presentations, this.envOrder));
+  readonly segments = $derived(segmentTabs(this.tabs.map((t) => t.id), this.presentations, this.envOrder, this.tabSpec.grouped));
   private readonly byQuery = new Map<string, QueryTab>();
   private connected = 0;
   private unconnected = 0;

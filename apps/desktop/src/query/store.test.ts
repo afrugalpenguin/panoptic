@@ -667,6 +667,20 @@ describe("QueryWorkspace: tab presentation (#393)", () => {
     expect(extra[0]).not.toBe(extra[1]);
   });
 
+  it("applies a tab style to open tabs, and closing then follows open order", () => {
+    const { ws } = setup();
+    const a = ws.open(at("conn:a", "prod", "eu"), "");
+    const b = ws.open(at("conn:b", "uat", "eu"), "");
+    ws.open(at("conn:a", "prod", "eu"), "");
+    expect(ws.presentations.get(b.id)!.showBadge).toBe(false);
+    ws.tabStyle = "engine";
+    expect(ws.presentations.get(b.id)!.showBadge).toBe(true);
+    expect(ws.segments).toHaveLength(1);
+    ws.activeId = a.id;
+    ws.close(a.id);
+    expect(ws.activeId).toBe(b.id);
+  });
+
   it("on closing the active tab, shows the one beside it in the strip", () => {
     const { ws } = setup();
     ws.envOrder = ["env:prod", "env:uat"];

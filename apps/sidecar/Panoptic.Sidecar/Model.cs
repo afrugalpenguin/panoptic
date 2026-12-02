@@ -299,6 +299,21 @@ public sealed record ExplorerSettings(bool ShowKindBadge = true, string RowFont 
     public string[] EnvOrder { get; init; } = EnvOrder ?? [];
 }
 
+/// <summary>
+/// Query tab settings (docs/plans/querytabs.md, "Settings"). Style is a preset's name, which only the UI interprets: one
+/// a newer version saved shows as the default there and is kept here, so going back to that version restores it.
+/// </summary>
+public sealed partial record TabSettings(string Style = TabSettings.DefaultStyle)
+{
+    public const string DefaultStyle = "grouped";
+
+    /// <summary>Whether a style has the shape of a preset name.</summary>
+    public static bool IsStyleName(string? style) => style is not null && StyleName().IsMatch(style);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A[a-zA-Z][a-zA-Z0-9]{0,31}\z")]
+    private static partial System.Text.RegularExpressions.Regex StyleName();
+}
+
 public static class KeywordCases
 {
     public const string Lower = "lower";
@@ -321,11 +336,13 @@ public sealed record EditorSettings(bool Intellisense = true, string? KeywordCas
 /// <param name="LastSeenVersion">The app version whose changes the user has been shown (ADR 0013). Null means never
 /// recorded: a fresh install, or a store written before this setting existed.</param>
 public sealed record AppSettings(string UpdateCheck = UpdateCheckModes.Startup, ExplorerSettings? Explorer = null, string? LastSeenVersion = null,
-    EditorSettings? Editor = null)
+    EditorSettings? Editor = null, TabSettings? Tabs = null)
 {
     public ExplorerSettings Explorer { get; init; } = Explorer ?? new ExplorerSettings();
 
     public EditorSettings Editor { get; init; } = Editor ?? new EditorSettings();
+
+    public TabSettings Tabs { get; init; } = Tabs ?? new TabSettings();
 
     public static AppSettings Default => new();
 }

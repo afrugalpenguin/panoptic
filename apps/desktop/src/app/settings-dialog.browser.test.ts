@@ -3,16 +3,19 @@
 // Chromium because the claims are about layout.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import "./app.css";
 import type { UpdateState } from "../updates";
 import type { AppSettings } from "./api";
+import { BUILTIN_KINDS } from "./builtin-kinds";
+import { registerKinds } from "./kinds";
 import SettingsDialog from "./SettingsDialog.svelte";
 
 const settings = {
   updateCheck: "startup",
   explorer: { showKindBadge: true, rowFont: "mono", groupByEngine: true },
   editor: { intellisense: true, keywordCase: null, autoRefreshOnDdl: true, warnUnknownNames: true, catalogSampleDocs: 100, maxRows: 100000 },
+  tabs: { style: "grouped" },
 } as AppSettings;
 
 // A desktop window: the default test viewport is phone-sized, which narrows the dialog.
@@ -45,7 +48,7 @@ function show(update: UpdateState | undefined, over: Record<string, unknown> = {
   return { props, dialog: document.querySelector("dialog")! };
 }
 
-const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('.sections [role="tab"]')];
 const selected = () => tabs().filter((t) => t.getAttribute("aria-selected") === "true").map(text);
 /** The one panel showing. */
 const panel = () => {
@@ -68,7 +71,7 @@ const text = (el: Element | null) => el!.textContent!.replace(/\s+/g, " ").trim(
 describe("Settings dialog layout", () => {
   it("lists the sections, shows one panel, and names it by its section", () => {
     show(upToDate);
-    expect(tabs().map(text)).toEqual(["General", "Explorer", "Editor"]);
+    expect(tabs().map(text)).toEqual(["General", "Explorer", "Editor", "Tabs"]);
     expect(document.querySelector('[role="tablist"]')!.getAttribute("aria-orientation")).toBe("vertical");
     for (const t of tabs()) {
       const p = open(text(t));
@@ -81,7 +84,7 @@ describe("Settings dialog layout", () => {
     show(upToDate);
     open("General");
     tabs()[0].focus();
-    const steps = [["{ArrowDown}", "Explorer"], ["{End}", "Editor"], ["{ArrowDown}", "General"], ["{ArrowUp}", "Editor"], ["{Home}", "General"]];
+    const steps = [["{ArrowDown}", "Explorer"], ["{End}", "Tabs"], ["{ArrowDown}", "General"], ["{ArrowUp}", "Tabs"], ["{Home}", "General"]];
     for (const [key, name] of steps) {
       await userEvent.keyboard(key);
       flushSync();
@@ -101,7 +104,7 @@ describe("Settings dialog layout", () => {
 
   it("keeps its size from one section to the next", () => {
     const { dialog } = show(upToDate);
-    const sizes = ["General", "Explorer", "Editor"].map((n) => (open(n), [rect(dialog).width, rect(dialog).height].join()));
+    const sizes = ["General", "Explorer", "Editor", "Tabs"].map((n) => (open(n), [rect(dialog).width, rect(dialog).height].join()));
     expect(new Set(sizes).size).toBe(1);
     expect(Math.round(rect(dialog).width)).toBe(Math.round(1280 * 0.92));
   });
@@ -246,6 +249,85 @@ describe("Settings dialog layout", () => {
   it("has Save as its only filled button", () => {
     const { dialog } = show(upToDate);
     expect([...dialog.querySelectorAll("button.primary")].map(text)).toEqual(["Save"]);
+  });
+
+  describe("Tabs", () => {
+    const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[name="tab-style"]')];
+    const checked = () => radios().filter((r) => r.checked).map((r) => r.value);
+    const save = () => [...document.querySelectorAll("button")].find((b) => text(b) === "Save")!.click();
+    /** Opens Tabs and waits for its panel, which loads on demand. */
+    async function showTabs(style = "grouped", over: Record<string, unknown> = {}) {
+      registerKinds(BUILTIN_KINDS);
+      const shown = show(upToDate, { settings: { ...settings, tabs: { style } }, ...over });
+      open("Tabs");
+      await vi.waitFor(() => expect(radios()).toHaveLength(4));
+      flushSync();
+      return shown;
+    }
+    const savedStyle = (props: { onSave: { mock: { calls: unknown[][] } } }) => (props.onSave.mock.calls[0] as [AppSettings])[0].tabs;
+
+    it("offers the four styles in order, with the saved one chosen", async () => {
+      await showTabs("engine");
+      expect([...document.querySelectorAll('[role="radiogroup"] .name')].map(text)).toEqual([
+        "Environment chip", "Engine badge + colour", "Two-line", "Grouped by environment Default",
+      ]);
+      expect(checked()).toEqual(["engine"]);
+    });
+
+    it("saves the style whose card was clicked, preview included", async () => {
+      const { props } = await showTabs();
+      // A real mouse press on the preview: it is inert, so the click must land on the card. Playwright's own click
+      // refuses inert elements. The test page is an iframe, which may be scaled.
+      const box = rect(document.querySelector('label:has([value="twoLine"]) .preview')!);
+      const frame = window.frameElement!.getBoundingClientRect();
+      const scale = frame.width / window.innerWidth;
+      const at = { x: frame.left + (box.left + 100) * scale, y: frame.top + (box.top + 20) * scale, button: "left", clickCount: 1 };
+      const session = cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+      await session.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+      await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+      await vi.waitFor(() => expect(checked()).toEqual(["twoLine"]));
+      expect(props.onSave).not.toHaveBeenCalled();
+      save();
+      await vi.waitFor(() => expect(props.onSave).toHaveBeenCalled());
+      expect(savedStyle(props)).toEqual({ style: "twoLine" });
+    });
+
+    it("shows a newer version's style as grouped, and keeps it when something else is saved", async () => {
+      const { props } = await showTabs("fromANewerVersion");
+      expect(checked()).toEqual(["grouped"]);
+      save();
+      await vi.waitFor(() => expect(props.onSave).toHaveBeenCalled());
+      expect(savedStyle(props)).toEqual({ style: "fromANewerVersion" });
+    });
+
+    it("previews each style with the real strip and toolbar, out of reach of keyboard and screen reader", async () => {
+      await showTabs();
+      const previews = [...document.querySelectorAll<HTMLElement>(".preview")];
+      expect(previews.map((p) => [p.inert, p.getAttribute("aria-hidden")])).toEqual(Array(4).fill([true, "true"]));
+      for (const p of previews) {
+        expect(p.querySelectorAll('[role="tab"]').length).toBeGreaterThanOrEqual(4);
+        expect(p.querySelector(".toolbar .endpoint")!.textContent).toContain("fabrikam-");
+        // Scaled to fit: the strip and the toolbar both end inside the box.
+        const box = rect(p);
+        expect(Math.round(box.height)).toBe(92);
+        for (const el of p.querySelectorAll('[role="tab"], .toolbar')) {
+          expect(rect(el).right).toBeLessThanOrEqual(box.right + 1);
+          expect(rect(el).bottom).toBeLessThanOrEqual(box.bottom + 1);
+        }
+      }
+      expect(previews.map((p) => [p.querySelectorAll(".chip").length > 0, p.querySelectorAll(".where").length > 0, p.querySelectorAll(".env-label").length > 0])).toEqual([
+        [true, false, false], [false, false, false], [false, true, false], [false, false, true],
+      ]);
+    });
+
+    it("lays the cards out in two columns, and in one when the panel is narrow", async () => {
+      await showTabs();
+      const columns = () => new Set([...document.querySelectorAll('[role="radiogroup"] label')].map((l) => Math.round(rect(l).left))).size;
+      expect(columns()).toBe(2);
+      await page.viewport(1000, 800);
+      expect(columns()).toBe(1);
+      await page.viewport(1280, 800);
+    });
   });
 
   it("shows no em or en dashes", () => {

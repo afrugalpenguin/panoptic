@@ -84,12 +84,13 @@ describe("segments", () => {
     expect(tabs().map((t) => t.querySelector(".title")!.textContent?.trim())).toEqual(["Query 1", "What's new"]);
   });
 
-  it.each(["light", "dark"])("keep labels readable in every environment colour (%s)", async (scheme) => {
+  it.each(["light", "dark"].flatMap((scheme) => ["grouped", "chip", "engine", "twoLine"].map((style) => [scheme, style])))("stay readable in every environment colour (%s, %s)", async (scheme, style) => {
     const session = cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
     await session.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     expect(matchMedia("(prefers-color-scheme: dark)").matches).toBe(scheme === "dark");
     const names = Object.keys(ENV_COLORS) as (keyof typeof ENV_COLORS)[];
     show((ws) => {
+      ws.tabStyle = style;
       for (const name of names) ws.open(target(name, "eu", { envColor: ENV_COLORS[name] }), "");
       ws.openUnconnected();
     });
@@ -103,12 +104,77 @@ describe("segments", () => {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const strip = getComputedStyle(host.querySelector('[role="tablist"]')!).backgroundColor;
-    for (const label of labels()) {
-      const { color, backgroundColor } = getComputedStyle(label);
-      const [a, b] = [luminance(paint(strip, backgroundColor, color)), luminance(paint(strip, backgroundColor))];
-      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), label.textContent!).toBeGreaterThanOrEqual(4.5);
+    // Every piece of text, inactive and active, on its tab's fill; a gradient counts at its strongest colour.
+    const fill = (el: Element) => {
+      const { backgroundColor, backgroundImage } = getComputedStyle(el);
+      return [backgroundColor, ...(backgroundImage.match(/color\(srgb [^)]*\)|rgba?\([^)]*\)/g)?.slice(0, 1) ?? [])];
+    };
+    const check = () => {
+      const texts = [...host.querySelectorAll<HTMLElement>(".env-label, .tab.env .chip, .tab.env .title, .tab.env .where, .tab.env .where b")];
+      expect(texts.length).toBeGreaterThanOrEqual(names.length);
+      for (const el of texts) {
+        const layers = [strip, ...(el.closest(".tab") ? fill(el.closest(".tab")!) : []), ...(el.matches(".chip, .env-label") ? fill(el) : [])];
+        const [a, b] = [luminance(paint(...layers, getComputedStyle(el).color)), luminance(paint(...layers))];
+        expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${el.className} ${el.textContent} in ${el.closest(".segment")!.textContent}`).toBeGreaterThanOrEqual(4.5);
+      }
+    };
+    check();
+    for (const t of tabs().slice(0, names.length)) {
+      t.click();
+      flushSync();
+      check();
     }
     await session.send("Emulation.setEmulatedMedia", { features: [] });
+  });
+});
+
+describe("styles", () => {
+  const styled = (style: string) => show((ws) => ((ws.tabStyle = style), twoEnvs(ws), ws.openWhatsNew([], "settings"), (ws.activeId = ws.tabs[0].id)));
+  const height = (el: Element) => Math.round(el.getBoundingClientRect().height);
+
+  it.each([["chip", 36], ["engine", 36], ["twoLine", 46], ["grouped", 38]])("%s draws its height", (style, px) => {
+    styled(style);
+    expect(height(host.querySelector(".segment")!)).toBe(px);
+  });
+
+  it("chip: a pill before each title, solid on the active tab only", () => {
+    styled("chip");
+    expect(tabs().map((t) => t.querySelector(".chip")?.textContent?.trim())).toEqual(["UAT", "Prod", undefined]);
+    const [active, other] = tabs().map((t) => t.querySelector(".chip")!).slice(0, 2).map((c) => getComputedStyle(c).backgroundColor);
+    expect(active).toBe("rgb(25, 113, 194)");
+    expect(other).not.toBe(active);
+    expect(labels()).toHaveLength(0);
+  });
+
+  it("engine: a colour edge and a badge on every query tab, no environment name", () => {
+    styled("engine");
+    expect(tabs().map((t) => !!t.querySelector(".kind-badge"))).toEqual([true, true, false]);
+    expect(getComputedStyle(tabs()[0]).borderLeft).toBe("4px solid rgb(25, 113, 194)");
+    expect(tabs()[0].textContent).not.toContain("UAT");
+  });
+
+  it("two-line: environment and host under the title, without the shared suffix", () => {
+    styled("twoLine");
+    const under = tabs()[0].querySelector(".where")!;
+    expect(under.textContent!.replace(/\s+/g, " ").trim()).toBe("UAT · fabrikam-uk");
+    expect(under.getBoundingClientRect().top).toBeGreaterThanOrEqual(tabs()[0].querySelector(".title")!.getBoundingClientRect().bottom - 1);
+    expect(tabs()[2].querySelector(".where")).toBeNull();
+  });
+
+  it("gives the title's room away before the marker's", () => {
+    show((ws) => ((ws.tabStyle = "chip"), ws.open(target("Production", "eu", { label: "a-database-with-a-very-long-name-indeed" }), "")));
+    const chip = host.querySelector<HTMLElement>(".chip")!;
+    expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth);
+    const title = host.querySelector<HTMLElement>(".title")!;
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    expect(tabs()[0].getBoundingClientRect().width).toBeLessThanOrEqual(240);
+  });
+
+  it.each(["chip", "engine", "twoLine"])("%s opens the same detail card", (style) => {
+    styled(style);
+    fire(tabs()[0], "pointerenter");
+    wait(500);
+    expect(card()!.textContent).toContain("UAT");
   });
 });
 

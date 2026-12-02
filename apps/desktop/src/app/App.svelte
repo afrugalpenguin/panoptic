@@ -94,6 +94,7 @@
     updateCheck: "startup",
     explorer: { showKindBadge: true, rowFont: "mono", envOrder: [], groupByEngine: true },
     editor: { intellisense: true, catalogSampleDocs: 50, autoRefreshOnDdl: true, warnUnknownNames: true, maxRows: 100_000 },
+    tabs: { style: "grouped" },
   });
   const checkForUpdates = createUpdateChecker((s) => (update = s));
   let stopUpdateSchedule = () => {};
@@ -363,6 +364,7 @@
     warmEditorWhenIdle();
     requestIdleCallback(() => void loadWorkspace(), { timeout: 2000 });
     settings = await api!.settings();
+    workspace.tabStyle = settings.tabs.style;
     model.setEnvOrder(settings.explorer.envOrder);
     model.setGroupByEngine(settings.explorer.groupByEngine);
     const current = await currentVersion();
@@ -412,6 +414,7 @@
 
   async function saveSettings(next: AppSettings) {
     settings = await api!.saveSettings(next);
+    workspace.tabStyle = settings.tabs.style;
     // Explorer settings re-render the tree; nothing is reloaded.
     model.setEnvOrder(settings.explorer.envOrder);
     model.setGroupByEngine(settings.explorer.groupByEngine);

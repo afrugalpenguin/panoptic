@@ -5,13 +5,34 @@ import { kindBadge, type KindBadge } from "../app/kinds";
 import type { LabelSegments } from "../app/labels";
 
 export interface TabStyleSpec {
+  /** How a tab shows its environment: a pill, a colour edge, or its name elsewhere (under the title, or on its segment). */
+  marker: "chip" | "edge" | "label";
   /** When a tab carries its engine's badge; collision: only where it tells alike tabs apart. */
   engineBadge: "always" | "never" | "collision";
+  /** A second line with the environment and host. */
+  hostLine: boolean;
+  /** One segment per environment; otherwise tabs stay in open order. */
+  grouped: boolean;
 }
 
-/** The only place that knows the presets. Grouped by environment is the only one so far. */
-export function resolveTabStyle(): TabStyleSpec {
-  return { engineBadge: "collision" };
+/** The presets, by the name tabs.style stores. Nothing that draws a tab reads a name, only the spec. */
+const PRESETS = {
+  chip: { marker: "chip", engineBadge: "collision", hostLine: false, grouped: false },
+  engine: { marker: "edge", engineBadge: "always", hostLine: false, grouped: false },
+  twoLine: { marker: "label", engineBadge: "never", hostLine: true, grouped: false },
+  grouped: { marker: "label", engineBadge: "collision", hostLine: false, grouped: true },
+} satisfies Record<string, TabStyleSpec>;
+
+export type TabStyleName = keyof typeof PRESETS;
+export const DEFAULT_TAB_STYLE: TabStyleName = "grouped";
+
+/** The preset a stored tabs.style shows as: the default for one this version does not know. */
+export function tabStyleName(style: string | undefined): TabStyleName {
+  return style !== undefined && Object.hasOwn(PRESETS, style) ? (style as TabStyleName) : DEFAULT_TAB_STYLE;
+}
+
+export function resolveTabStyle(style?: string): TabStyleSpec {
+  return PRESETS[tabStyleName(style)];
 }
 
 export interface TabInput {
@@ -44,7 +65,7 @@ export interface TabPresentation {
 
 export interface TabSegment {
   key: string;
-  /** Undefined for the tabs that belong to no connection: unconnected queries, Problems, What's new. */
+  /** Undefined when not grouped, and for the tabs of no connection: unconnected queries, Problems, What's new. */
   envName?: string;
   envColor?: string;
   envOnColor?: string;
@@ -99,9 +120,10 @@ export function presentTabs(tabs: TabInput[], spec: TabStyleSpec): Map<string, T
 
 /**
  * The tab strip's segments: environments in the tree's order (envOrder: node ids), then any it lacks, then Ungrouped,
- * then the tabs with no presentation. Tabs keep their open order within one.
+ * then the tabs with no presentation. Tabs keep their open order within one. Not grouped, they are all in one.
  */
-export function segmentTabs(tabIds: string[], presentations: Map<string, TabPresentation>, envOrder: string[]): TabSegment[] {
+export function segmentTabs(tabIds: string[], presentations: Map<string, TabPresentation>, envOrder: string[], grouped = true): TabSegment[] {
+  if (!grouped) return tabIds.length ? [{ key: "all", tabIds }] : [];
   const keyOf = (id: string) => {
     const p = presentations.get(id);
     return p ? `env|${p.envId ?? ""}` : "other";

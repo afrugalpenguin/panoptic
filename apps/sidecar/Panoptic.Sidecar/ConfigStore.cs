@@ -62,6 +62,8 @@ public sealed class ConfigStore
             throw new RpcException(RpcException.InvalidParams, "Cosmos sample size must be between 10 and 500 documents");
         if (settings.Editor.MaxRows is < 1_000 or > 1_000_000)
             throw new RpcException(RpcException.InvalidParams, "The row limit must be between 1,000 and 1,000,000 rows");
+        if (!TabSettings.IsStyleName(settings.Tabs.Style))
+            throw new RpcException(RpcException.InvalidParams, "The tab style is not a valid style name");
         lock (_lock) Commit(_file with { Settings = settings });
     }
 
@@ -379,6 +381,7 @@ public sealed class ConfigStore
         if (settings is null) return null;
         var explorer = settings.Explorer ?? new ExplorerSettings();
         var editor = settings.Editor ?? new EditorSettings();
+        var tabs = settings.Tabs ?? new TabSettings();
         var defaults = new EditorSettings();
         var repaired = settings with
         {
@@ -391,6 +394,7 @@ public sealed class ConfigStore
                 CatalogSampleDocs = editor.CatalogSampleDocs is >= 10 and <= 500 ? editor.CatalogSampleDocs : defaults.CatalogSampleDocs,
                 MaxRows = editor.MaxRows is >= 1_000 and <= 1_000_000 ? editor.MaxRows : defaults.MaxRows,
             },
+            Tabs = TabSettings.IsStyleName(tabs.Style) ? tabs : new TabSettings(),
         };
         if (repaired != settings) Console.Error.WriteLine("Stored settings had values this version does not accept; they were reset to their defaults.");
         return repaired;

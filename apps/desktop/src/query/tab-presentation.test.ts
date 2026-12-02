@@ -13,6 +13,19 @@ const shown = (tabs: TabInput[], engineBadge: "always" | "never" | "collision" =
   return tabs.map((t) => [map.get(t.id)!.showBadge, map.get(t.id)!.disambiguator]);
 };
 
+describe("resolveTabStyle", () => {
+  it("gives each preset its spec", () => {
+    expect(resolveTabStyle("chip")).toEqual({ marker: "chip", engineBadge: "collision", hostLine: false, grouped: false });
+    expect(resolveTabStyle("engine")).toEqual({ marker: "edge", engineBadge: "always", hostLine: false, grouped: false });
+    expect(resolveTabStyle("twoLine")).toEqual({ marker: "label", engineBadge: "never", hostLine: true, grouped: false });
+    expect(resolveTabStyle("grouped")).toEqual({ marker: "label", engineBadge: "collision", hostLine: false, grouped: true });
+  });
+
+  it("falls back to grouped for a newer version's preset, or a name every object has", () => {
+    for (const name of [undefined, "fromANewerVersion", "toString"]) expect(resolveTabStyle(name)).toEqual(resolveTabStyle("grouped"));
+  });
+});
+
 describe("presentTabs", () => {
   it("shows the title alone when nothing collides", () => {
     expect(shown([tab(), tab({ title: "billing" }), tab({ envId: "env:uat" })])).toEqual([[false, undefined], [false, undefined], [false, undefined]]);
@@ -70,6 +83,12 @@ describe("segmentTabs", () => {
   it("puts Ungrouped after the environments, even ones the order lacks", () => {
     const tabs = [tab({ id: "loose", envId: undefined, envName: undefined }), tab({ id: "gone", envId: "env:gone", envName: "Gone" }), tab({ id: "a" })];
     expect(segments(tabs, ["env:prod"])).toEqual([["Prod", ["a"]], ["Gone", ["gone"]], ["Ungrouped", ["loose"]]]);
+  });
+
+  it("keeps every tab in open order, in one segment without a label, when not grouped", () => {
+    const tabs = [tab({ id: "a" }), tab({ id: "b", envId: "env:uat" }), tab({ id: "c" })];
+    expect(segmentTabs(["a", "blank", "b", "c"], presentTabs(tabs, resolveTabStyle()), ["env:uat"], false)).toEqual([{ key: "all", tabIds: ["a", "blank", "b", "c"] }]);
+    expect(segmentTabs([], new Map(), [], false)).toEqual([]);
   });
 
   it("puts tabs with no connection last, in a segment without a label", () => {
