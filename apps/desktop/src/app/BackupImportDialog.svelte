@@ -77,7 +77,7 @@
     {/each}
   </ul>
 
-  {#if error}<p class="full error">{error}</p>{/if}
+  {#if error}<p class="full error selectable">{error}</p>{/if}
 
   {#snippet footer()}
     <span style:flex="1"></span>

@@ -66,7 +66,7 @@
       <Spinner />Loading {inFlight.label}... {((now - inFlight.startedAt) / 1000).toFixed(1)} s
       <button class="cancel" title="Stop loading {inFlight.label}" onclick={() => inFlight && onCancelLoad(inFlight.id)}>Cancel</button>
     {:else if lastLoad?.error}
-      <span class="bad">{lastLoad.label}: {lastLoad.error}</span>
+      <span class="bad selectable">{lastLoad.label}: {lastLoad.error}</span>
     {:else if lastLoad}
       {lastLoad.label}: {lastLoad.count} item{lastLoad.count === 1 ? "" : "s"} in
       <span class:slow={lastLoad.ms > 300}>{lastLoad.ms} ms</span>
@@ -88,7 +88,7 @@
   {:else if update?.kind === "error"}
     <span class="item muted" title={update.message}>Update check failed</span>
   {:else if update?.kind === "installFailed"}
-    <span class="item bad" title={update.message}>Update failed: {update.message}</span>
+    <span class="item bad selectable" title={update.message}>Update failed: {update.message}</span>
   {/if}
   {#if update}<span class="item muted">v{update.current}</span>{/if}
   <span class="divider" aria-hidden="true"></span>

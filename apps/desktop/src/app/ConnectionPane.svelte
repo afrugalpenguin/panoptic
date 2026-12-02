@@ -351,7 +351,7 @@
               </span>
             </div>
           {/if}
-          {#if serverState?.aboutError}<p class="about-error" role="status">Could not read the server: {serverState.aboutError}</p>{/if}
+          {#if serverState?.aboutError}<p class="about-error selectable" role="status">Could not read the server: {serverState.aboutError}</p>{/if}
         </Card>
       {/if}
 
@@ -405,7 +405,7 @@
                   <SignInFields {draft} keepsSaved={keepsSecret(connection, { ...connection, ...draft.config() })} idPrefix="cp" />
                   <TrustFields {draft} idPrefix="cp" />
                 </div>
-                {#if authError}<p class="auth-error" role="alert">{authError}</p>{/if}
+                {#if authError}<p class="auth-error selectable" role="alert">{authError}</p>{/if}
                 <div class="buttons">
                   <button type="button" onclick={() => (authOpen = false)}>Cancel</button>
                   <button type="submit" class="primary" disabled={authBusy}>Save</button>
@@ -450,7 +450,7 @@
           <dd><PositionControl {position} {total} {onMove} /></dd>
         {/if}
       </PropertyList>
-      {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+      {#if notice}<p class="notice selectable" role="status">{notice}</p>{/if}
     </Card>
 
     <!-- Recent: the environment pane's MRU, for this connection; hidden until there is one. -->

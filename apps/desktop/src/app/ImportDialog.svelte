@@ -257,7 +257,7 @@
                 <span class:error={f.error}>{f.error ? "error" : `${f.count} connection${f.count === 1 ? "" : "s"}`}</span>
                 <span class="muted">{f.label}</span>
                 <code title={f.path}>{f.path}</code>
-                {#if f.error}<div class="error">{f.error}</div>{/if}
+                {#if f.error}<div class="error selectable">{f.error}</div>{/if}
               </li>
             {/each}
           </ul>
@@ -269,7 +269,7 @@
         <span class="muted">{diagnostics || "Not found? In SSMS, right-click a group in Registered Servers, choose Tasks > Export, then choose that file."}</span>
       </div>
     {/if}
-    {#if error}<p class="error">{error}</p>{/if}
+    {#if error}<p class="error selectable">{error}</p>{/if}
   </div>
 
   {#snippet footer()}

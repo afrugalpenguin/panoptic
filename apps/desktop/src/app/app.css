@@ -239,3 +239,8 @@ code {
 .muted {
   color: var(--text-muted);
 }
+/* Errors and notices: text can be selected and copied, which body turns off for the rest of the UI (#392). */
+.selectable {
+  user-select: text;
+  cursor: text;
+}

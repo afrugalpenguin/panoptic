@@ -6,7 +6,7 @@
 </script>
 
 <dl>{@render children()}</dl>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error selectable" role="alert">{error}</p>{/if}
 
 <style>
   dl {

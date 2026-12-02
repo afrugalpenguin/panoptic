@@ -69,7 +69,7 @@
     <button type="button" disabled={busy} onclick={create}>Create</button>
   {/if}
 </div>
-{#if error}<p class="error">{error}</p>{/if}
+{#if error}<p class="error selectable">{error}</p>{/if}
 
 <style>
   .picker {

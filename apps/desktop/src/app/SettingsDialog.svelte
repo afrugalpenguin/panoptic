@@ -167,7 +167,7 @@
         <div class="row updates">
           <span class="label">Updates</span>
           <div class="control line">
-            <span class="status" title={[status.text, status.tail].filter(Boolean).join(" ")}>
+            <span class="status selectable" title={[status.text, status.tail].filter(Boolean).join(" ")}>
               {#if status.ok}<svg class="ok" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}{status.text}{#if status.tail}<span class="muted">{" " + status.tail}</span>{/if}
             </span>
             <span class="links">
@@ -200,7 +200,7 @@
               <button type="button" class="link" onclick={importConnections}>Import from a backup</button>
             </span>
           </div>
-          <p class="help muted">{backupStatus || "Environments and connections only. Passwords and keys are never included."}</p>
+          <p class="help muted selectable">{backupStatus || "Environments and connections only. Passwords and keys are never included."}</p>
         </div>
       </section>
     </div>
@@ -296,13 +296,13 @@
       {#await tabStyles then loaded}
         {#if loaded}<loaded.default bind:value={tabStyle} />{/if}
       {:catch e}
-        <p class="help">The tab styles could not be loaded: {e instanceof Error ? e.message : e}</p>
+        <p class="help selectable">The tab styles could not be loaded: {e instanceof Error ? e.message : e}</p>
       {/await}
     </div>
   </div>
 
   {#snippet footer()}
-    <span class="error" role="alert">{error}</span>
+    <span class="error selectable" role="alert">{error}</span>
     <button type="button" onclick={onClose}>Cancel</button>
     <button type="button" class="primary" disabled={saving} onclick={save}>Save</button>
   {/snippet}
