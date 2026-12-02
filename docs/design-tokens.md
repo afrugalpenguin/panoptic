@@ -33,6 +33,12 @@ Every colour, size and spacing value in the UI comes from the CSS custom propert
 
 Some sizes are still between steps (9, 10.5, 11.5, 12.5 and 15px). Move them onto the scale when the component is next changed and the result is checked on screen; do not add new ones. The landing's 300px wordmark is decoration and stays as it is.
 
+### Text size
+
+`appearance.textSize` (Settings > General > Appearance, 12 to 18, default 14) is the size the 13px body text shows at (#400). It is applied by zooming the whole webview by `textSize / 13` (`text-size.ts`), so text, rows, icons, the SQL editor and the grid keep their proportions and components go on using the sizes above. The setting comes from the sidecar after the first paint, so the last size applied is also kept in the webview's storage and set before anything is drawn.
+
+A larger size is a smaller window to lay out in: 1280x800 becomes 924x577 at 18. `text-size-layout.browser.test.ts` runs the whole app on the preview's fake sidecar at every size in that window, and fails on cut-off letters, cut-off cards, controls off screen and a toolbar of more than one line. Text in a box that hides its overflow needs a line height of about 1.4, or the tails of g, p and y are cut.
+
 ## Spacing
 
 `--space-1` to `--space-9`: 2, 4, 6, 8, 10, 12, 16, 20 and 24px, for padding, margins and gaps. New and moved code uses them; existing px values migrate as components are changed.

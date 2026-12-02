@@ -16,6 +16,7 @@ const settings = {
   explorer: { showKindBadge: true, rowFont: "mono", groupByEngine: true },
   editor: { intellisense: true, keywordCase: null, autoRefreshOnDdl: true, warnUnknownNames: true, catalogSampleDocs: 100, maxRows: 100000 },
   tabs: { style: "grouped" },
+  appearance: { textSize: 14 },
 } as AppSettings;
 
 // A desktop window: the default test viewport is phone-sized, which narrows the dialog.
@@ -130,7 +131,7 @@ describe("Settings dialog layout", () => {
       return rows.map((r) => text(r.querySelector(":scope > .label")));
     });
     expect(labels).toEqual([
-      ["Updates", "Check for updates", "Connections"],
+      ["Updates", "Check for updates", "Connections", "Text size"],
       ["Engine badges", "Group by engine", "Row font"],
       ["IntelliSense", "Refresh after DDL", "Unknown names", "Keyword case", "Row limit", "Cosmos sample size"],
     ]);
@@ -157,7 +158,7 @@ describe("Settings dialog layout", () => {
         expect(Math.abs(rect(b).left - left)).toBeLessThanOrEqual(1);
       }
     }
-    expect(count).toEqual({ fields: 5, boxes: 5 });
+    expect(count).toEqual({ fields: 6, boxes: 5 });
   });
 
   it("saves changes made in more than one section, and nothing before Save", async () => {
@@ -202,6 +203,18 @@ describe("Settings dialog layout", () => {
     expect((props.onSave.mock.calls[0] as unknown as [AppSettings])[0].explorer).toMatchObject({ showKindBadge: true, groupByEngine: false });
   });
 
+  it("offers text sizes from 12 to 18 px and saves a number", async () => {
+    const { props, dialog } = show(upToDate);
+    const select = open("General").querySelector<HTMLSelectElement>("#s-text-size")!;
+    expect([...select.options].map(text)).toEqual(["12 px", "13 px", "14 px (default)", "15 px", "16 px", "17 px", "18 px"]);
+    expect(text(select.selectedOptions[0])).toBe("14 px (default)");
+    await userEvent.selectOptions(select, "16 px");
+    expect(props.onSave).not.toHaveBeenCalled();
+    [...dialog.querySelectorAll("button")].find((b) => text(b) === "Save")!.click();
+    await vi.waitFor(() => expect(props.onSave).toHaveBeenCalled());
+    expect((props.onSave.mock.calls[0] as unknown as [AppSettings])[0].appearance).toEqual({ textSize: 16 });
+  });
+
   it("shows the update status and its links on one line", () => {
     show(upToDate);
     const row = open("General").querySelector(".row.updates")!;
@@ -238,10 +251,10 @@ describe("Settings dialog layout", () => {
     expect(props.onImportConnections).toHaveBeenCalledOnce();
   });
 
-  it("keeps helper text only on Connections, Row limit and Cosmos sample size", () => {
+  it("keeps helper text only on Connections, Text size, Row limit and Cosmos sample size", () => {
     const { dialog } = show(upToDate);
     const helped = [...dialog.querySelectorAll(".help")].map((h) => text(h.closest(".row")!.querySelector(".label")));
-    expect(helped).toEqual(["Connections", "Row limit", "Cosmos sample size"]);
+    expect(helped).toEqual(["Connections", "Text size", "Row limit", "Cosmos sample size"]);
     expect(dialog.textContent).not.toContain("Checks GitHub Releases once each time");
     for (const h of dialog.querySelectorAll(".help")) expect(getComputedStyle(h).fontSize).toBe("12px");
   });

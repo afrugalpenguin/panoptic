@@ -33,7 +33,7 @@
   .endpoint {
     display: flex;
     min-width: 0;
-    font: 12.5px/1 var(--row-font);
+    font: 12.5px/1.4 var(--row-font);
   }
   /* The name gives way first: the endpoint is what tells two connections apart. */
   .name {
@@ -43,7 +43,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-muted);
-    font: var(--fs-xs)/1 var(--font-ui);
+    font: var(--fs-xs)/1.4 var(--font-ui);
     white-space: nowrap;
   }
 </style>

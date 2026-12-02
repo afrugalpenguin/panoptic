@@ -29,7 +29,7 @@ Row, align top, gap 20px.
 
 ### Body: two columns, gap 24px, 24px below the header
 
-Left `minmax(0, 1fr)`, right 320px.
+Left `minmax(0, 1fr)`, right 320px. In a pane narrower than 900px (a small window, or a large text size, #400) the right rail goes under the left column, and the pane scrolls rather than cutting a card.
 
 #### Connections card (left)
 

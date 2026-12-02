@@ -360,7 +360,7 @@
   .host {
     display: flex;
     min-width: 0;
-    font: 12.5px/1 var(--font-mono);
+    font: 12.5px/1.4 var(--font-mono);
   }
   .host :global(.segmented) {
     text-overflow: ellipsis;

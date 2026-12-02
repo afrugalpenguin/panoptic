@@ -64,6 +64,8 @@ public sealed class ConfigStore
             throw new RpcException(RpcException.InvalidParams, "The row limit must be between 1,000 and 1,000,000 rows");
         if (!TabSettings.IsStyleName(settings.Tabs.Style))
             throw new RpcException(RpcException.InvalidParams, "The tab style is not a valid style name");
+        if (!IsTextSize(settings.Appearance.TextSize))
+            throw new RpcException(RpcException.InvalidParams, $"The text size must be between {AppearanceSettings.MinTextSize} and {AppearanceSettings.MaxTextSize} px");
         lock (_lock) Commit(_file with { Settings = settings });
     }
 
@@ -372,6 +374,8 @@ public sealed class ConfigStore
         return null;
     }
 
+    private static bool IsTextSize(int size) => size is >= AppearanceSettings.MinTextSize and <= AppearanceSettings.MaxTextSize;
+
     /// <summary>
     /// Stored settings with each value <see cref="SaveSettings"/> would refuse (from an older version, or a hand edit)
     /// put back to its default, keeping the rest. Otherwise one bad value fails every later settings save (#196).
@@ -382,6 +386,7 @@ public sealed class ConfigStore
         var explorer = settings.Explorer ?? new ExplorerSettings();
         var editor = settings.Editor ?? new EditorSettings();
         var tabs = settings.Tabs ?? new TabSettings();
+        var appearance = settings.Appearance ?? new AppearanceSettings();
         var defaults = new EditorSettings();
         var repaired = settings with
         {
@@ -395,6 +400,7 @@ public sealed class ConfigStore
                 MaxRows = editor.MaxRows is >= 1_000 and <= 1_000_000 ? editor.MaxRows : defaults.MaxRows,
             },
             Tabs = TabSettings.IsStyleName(tabs.Style) ? tabs : new TabSettings(),
+            Appearance = appearance with { TextSize = IsTextSize(appearance.TextSize) ? appearance.TextSize : AppearanceSettings.DefaultTextSize },
         };
         if (repaired != settings) Console.Error.WriteLine("Stored settings had values this version does not accept; they were reset to their defaults.");
         return repaired;

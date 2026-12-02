@@ -53,6 +53,7 @@
     height: 100%;
     min-height: 0;
     background: var(--bg);
+    container-type: inline-size;
   }
   .rule {
     flex: none;
@@ -68,12 +69,12 @@
     padding: 22px 28px;
   }
   .body {
-    flex: 1;
+    /* Never shorter than its cards: the pane scrolls instead of cutting them. */
+    flex: 1 0 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;
     gap: 24px;
     margin-top: 24px;
-    min-height: 0;
   }
   /* The left column is top-aligned; the rail stretches so its last block can pin to the bottom. */
   .body > :global(:first-child) {
@@ -83,7 +84,14 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    min-height: 0;
+    min-width: 0;
+  }
+  /* A small window or a large text size (#400): the rail goes under the main column. */
+  @container (max-width: 900px) {
+    .body {
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .mono {
     font-family: var(--font-mono);

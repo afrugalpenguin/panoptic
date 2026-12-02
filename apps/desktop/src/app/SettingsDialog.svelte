@@ -14,6 +14,7 @@
   import type { UpdateCheckMode } from "../update-schedule";
   import type { UpdateState } from "../updates";
   import type { AppSettings, EditorSettings } from "./api";
+  import { DEFAULT_TEXT_SIZE, TEXT_SIZES } from "../text-size";
   import Dialog from "./Dialog.svelte";
 
   let {
@@ -94,6 +95,8 @@
   });
   // svelte-ignore state_referenced_locally
   let tabStyle = $state(settings.tabs.style);
+  // svelte-ignore state_referenced_locally
+  let textSize = $state(settings.appearance.textSize);
   /** Set once Tabs is first shown: its previews draw the real query tabs, which are not in the start-up JS (#381). */
   let tabStyles = $state<Promise<typeof import("../query/TabStyles.svelte")>>();
   $effect(() => {
@@ -132,7 +135,7 @@
     error = "";
     try {
       const keywordCase = editor.keywordCase === "default" ? null : editor.keywordCase;
-      await onSave({ ...settings, updateCheck, explorer: { ...settings.explorer, showKindBadge, groupByEngine, rowFont }, editor: { ...editor, keywordCase }, tabs: { ...settings.tabs, style: tabStyle } });
+      await onSave({ ...settings, updateCheck, explorer: { ...settings.explorer, showKindBadge, groupByEngine, rowFont }, editor: { ...editor, keywordCase }, tabs: { ...settings.tabs, style: tabStyle }, appearance: { ...settings.appearance, textSize } });
       onClose();
     } catch (e) {
       error = String(e instanceof Error ? e.message : e);
@@ -201,6 +204,19 @@
             </span>
           </div>
           <p class="help muted selectable">{backupStatus || "Environments and connections only. Passwords and keys are never included."}</p>
+        </div>
+      </section>
+
+      <section>
+        <h3>Appearance</h3>
+        <div class="row">
+          <label class="label" for="s-text-size">Text size</label>
+          <div class="control">
+            <select id="s-text-size" bind:value={textSize}>
+              {#each TEXT_SIZES as size}<option value={size}>{size} px{size === DEFAULT_TEXT_SIZE ? " (default)" : ""}</option>{/each}
+            </select>
+          </div>
+          <p class="help muted">Everything grows with the text, the SQL editor and results included.</p>
         </div>
       </section>
     </div>

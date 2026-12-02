@@ -17,7 +17,7 @@
 <style>
   .name {
     color: var(--tree-bright);
-    font: 700 var(--fs-md)/1 var(--font-ui);
+    font: 700 var(--fs-md)/1.4 var(--font-ui);
     overflow: hidden;
     white-space: nowrap;
   }

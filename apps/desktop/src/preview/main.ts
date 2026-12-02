@@ -7,12 +7,11 @@
 import { mount } from "svelte";
 import "../app/app.css";
 import type { TreeNode } from "../app/api";
-import App from "../app/App.svelte";
 import Landing from "../app/Landing.svelte";
 import type { SeekEnv, SeekHost, SeekIndex } from "../app/seek";
-import type { Place } from "../app/usage";
 import { BUILTIN_KINDS } from "../app/builtin-kinds";
 import { registerKinds } from "../app/kinds";
+import { mountApp, orders, recent } from "./app";
 import Preview from "./Preview.svelte";
 
 // The engine from the synthetic name, for Seek's badges; the standalone landing has no sidecar to describe the kinds.
@@ -33,16 +32,13 @@ const envs: SeekEnv[] = [
   env("dr", "DR", "#868e96", ["dr-sql-01"]),
   env("sandbox", "Sandbox", "#0c8599", ["sbx-pg-01"]),
 ];
-const place = (envId: string, hostName: string, nodeId: string, label: string, kind = "table", database = "Sales"): Place => ({
-  envId: `env:${envId}`, hostId: `conn:${hostName}`, hostName, nodeId, label, kind, database,
-});
-const orders = place("prod", "uk-prod-sql-01", "n1", "dbo.Orders");
-const recent = [orders, place("prod", "uk-prod-sql-02", "n2", "dbo.OrderLines"), place("dev", "uk-dev-pg", "n3", "public.customers"), place("uat", "uat-sql-01", "n4", "dbo.usp_Settle", "proc")];
-
 const params = new URLSearchParams(location.search);
 const app = params.get("app");
 const state = params.get("state");
-if (app) await mountApp(app);
+if (app) {
+  document.getElementById("host")!.remove();
+  await mountApp(app);
+}
 else if (state) mountState(state);
 else mountLanding();
 
@@ -107,71 +103,6 @@ function mountState(name: string) {
   target.style.height = "100vh";
   const width = Number(params.get("w")) || undefined;
   mount(Preview, { target, props: { nodes, expand: state.expand, index, envCount: state.envs.length, connectionCount, width } });
-}
-
-/** The whole App on the fake sidecar, driven through the DOM to the state asked for. */
-async function mountApp(state: string) {
-  const { installFakeSidecar } = await import("./fake-sidecar");
-  installFakeSidecar();
-  // Fresh profile each capture: the same recent objects as the landing states.
-  // The environment pane's Recent card: Prod's objects, used minutes and hours ago.
-  const ago = (minutes: number) => Date.now() - minutes * 60_000;
-  const envRecent = {
-    "env:prod": [
-      { ...orders, at: ago(4) },
-      { ...recent[1], at: ago(22) },
-      { ...place("prod", "uk-prod-sql-01", "n5", "dbo.Customers"), at: ago(65) },
-    ],
-  };
-  const usage = { envs: { "env:prod": { last: 50, uses: 40 }, "env:dev": { last: 40, uses: 12 }, "env:uat": { last: 30, uses: 3 } }, last: orders, recent, envRecent };
-  try {
-    localStorage.setItem("panoptic.usage", JSON.stringify(usage));
-    localStorage.setItem("panoptic.treeWidth", "340");
-  } catch {}
-  document.getElementById("host")!.remove();
-  mount(App, { target: document.body, props: { info: { mainStartEpochMs: performance.timeOrigin, benchMode: null } } });
-  if (state === "start") return;
-
-  const until = async <T>(find: () => T | null | undefined): Promise<T> => {
-    for (let i = 0; i < 200; i++) {
-      const found = find();
-      if (found) return found;
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    throw new Error("preview: element never appeared");
-  };
-  const row = (label: string) =>
-    until(() => [...document.querySelectorAll<HTMLElement>(".tree-row")].find((r) => r.textContent?.replace(/\s+/g, " ").includes(label)));
-  const open = async (label: string) => (await row(label)).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-
-  const expandAll = await until(() => document.querySelector<HTMLButtonElement>('button[aria-label="Expand all"]:not([disabled])'));
-  expandAll.click();
-  if (state === "environment") {
-    // The environment detail pane (docs/environment-pane.md) on a read-only environment with mixed engines.
-    (await row("Prod")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    return;
-  }
-  if (state === "connection") {
-    // The connection detail pane (docs/connection-pane.md) on a SQL connection in a read-only environment, listed.
-    await open("uk-prod-sql-02");
-    await row("Inventory");
-    (await row("uk-prod-sql-02")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    return;
-  }
-  await open("dev-sql-01");
-  await open("Sales");
-  await open("Tables");
-  const target = await row("dbo.Orders");
-  target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-  if (state === "explorer") return;
-
-  target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 200, clientY: 300 }));
-  const item = await until(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem], .menu button")].find((b) => b.textContent?.trim() === "Select top 1000"));
-  item.click();
-  if (state === "messages") {
-    const tab = await until(() => [...document.querySelectorAll<HTMLButtonElement>(".result-tabs button")].find((b) => b.textContent?.startsWith("Messages (")));
-    tab.click();
-  }
 }
 
 function mountLanding() {

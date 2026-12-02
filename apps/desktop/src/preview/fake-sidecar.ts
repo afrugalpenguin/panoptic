@@ -285,6 +285,7 @@ let settings = {
   explorer: { showKindBadge: true, rowFont: "mono", envOrder: [] as string[], groupByEngine: true },
   editor: { intellisense: true, catalogSampleDocs: 50, autoRefreshOnDdl: true, warnUnknownNames: true, maxRows: 100_000 },
   tabs: { style: "grouped" },
+  appearance: { textSize: 14 },
   lastSeenVersion: VERSION,
 };
 
