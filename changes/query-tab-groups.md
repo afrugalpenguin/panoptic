@@ -1,0 +1,1 @@
+Changed: query tabs are grouped by environment, in its colour and in the explorer's order. Titles drop the counter; tabs that would read the same show their engine, server or a number to tell them apart. Rest on a tab for its environment, engine, endpoint and database. The query toolbar shows the environment and endpoint too.

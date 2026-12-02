@@ -36,6 +36,7 @@
   import { preloadMonaco, warmEditorWhenIdle } from "../query/preload";
   import { intellisense, syncCatalogs } from "../query/intellisense/shared";
   import { QueryWorkspace, type QueryTab } from "../query/store.svelte";
+  import type { TabLook } from "../query/types";
   import SettingsDialog from "./SettingsDialog.svelte";
   import StatusBar from "./StatusBar.svelte";
   import { environmentOrder, moveEnvironment, moveGroup, stepConnection, TreeModel, UNGROUPED, type EngineSummary, type ExplorerSummary, type LoadReport, type Row } from "./tree-model";
@@ -116,6 +117,7 @@
       engines = model.engines();
       hiddenEngines = model.hiddenEngines();
       summary = model.summary();
+      workspace.setEnvOrder(model.treeEnvIds());
       const loading = model.inFlight()[0];
       inFlight = loading ? { id: loading.id, label: model.node(loading.id)?.label ?? "tree", startedAt: loading.startedAt } : undefined;
     },
@@ -153,11 +155,23 @@
   }
   const seekIndex = $derived<SeekIndex>({ envs: seekEnvs(), hosts: seekHosts(), usage });
 
-  /** An environment node's colour band and read-only flag, as its rows get them. None for a connection in no environment. */
-  const envLook = (envId: string | undefined) => {
-    const meta = envId ? model.node(envId)?.meta : undefined;
-    return { envColor: meta?.color, readOnly: meta?.readOnly === "true" };
-  };
+  /**
+   * How a connection looks on a query tab, from where it is in the tree. Never from childIds, which is empty while the
+   * environment reloads: a tab opened then must still be read-only.
+   */
+  function tabLook(connection: string): TabLook {
+    const parent = model.parentOf(connection);
+    const node = model.node(connection);
+    const env = parent ? model.node(parent) : undefined;
+    return {
+      envId: env?.id,
+      envName: env?.label,
+      envColor: env?.meta?.color,
+      readOnly: env?.meta?.readOnly === "true",
+      kind: node?.meta?.connectionKind ?? node?.icon,
+      host: model.labelOf(connection),
+    };
+  }
 
   /**
    * The tabbed workspace (query view, results grid, export, What's new) only shows once a tab is open, so it loads on
@@ -418,11 +432,10 @@
     // Environments' connection lists only: reloading a loose connection's children would call its server.
     for (const id of model.envIds()) await model.reload(id);
     await model.preload(model.envIds());
-    // Open tabs follow their connection: a move, or an edited environment, changes their colour and read-only flag.
+    // Open tabs follow their connection: a move, or an edited environment, changes their segment and read-only flag.
     workspace.restyle((connection) => {
       const parent = model.parentOf(connection);
-      if (parent === undefined || !model.childIds(parent).includes(connection)) return undefined;
-      return envLook(parent || undefined);
+      return parent !== undefined && model.childIds(parent).includes(connection) ? tabLook(connection) : undefined;
     });
   }
 
@@ -685,7 +698,7 @@
   /** Opens a query tab against a row's node: New query, or Select top 1000 which also runs it. */
   function openQuery(row: Row, action: "newQuery" | "selectTop") {
     if (row.type !== "node") return;
-    return openQueryOn(row.node, row.envColor, row.readOnly, action);
+    return openQueryOn(row.node, action);
   }
 
   /**
@@ -695,8 +708,6 @@
    */
   async function openQueryOn(
     n: { id: string; label: string; actions?: string[] },
-    envColor: string | undefined,
-    readOnly: boolean,
     action: "newQuery" | "selectTop",
   ) {
     if (!api || (n.actions && !n.actions.includes(action))) return;
@@ -709,8 +720,7 @@
           nodeId: n.id,
           label: action === "selectTop" ? n.label : (scope?.label ?? n.label),
           connection: scope?.connectionLabel ?? "",
-          envColor,
-          readOnly,
+          ...tabLook(scope.connection),
           language: template.language,
           capabilities: template.capabilities,
           scope,
@@ -755,8 +765,7 @@
   async function reopen(place: Place) {
     await model.focus(place.envId, place.hostId);
     selectedKey = place.hostId;
-    const { envColor, readOnly } = envLook(place.envId);
-    await openQueryOn(model.node(place.nodeId) ?? { id: place.nodeId, label: place.label }, envColor, readOnly, "newQuery");
+    await openQueryOn(model.node(place.nodeId) ?? { id: place.nodeId, label: place.label }, "newQuery");
   }
 
   /**
@@ -783,8 +792,7 @@
     if (row.kind === "resume" || row.kind === "recent") return void reopen(row.place);
     const host = row.kind === "host" ? row.host : row.kind === "env" ? row.env.hosts[0] : undefined;
     if (!host) return;
-    const { envColor, readOnly } = envLook(host.envId);
-    void openQueryOn(model.node(host.id) ?? { id: host.id, label: host.name }, envColor, readOnly, "newQuery");
+    void openQueryOn(model.node(host.id) ?? { id: host.id, label: host.name }, "newQuery");
   }
 
   /** The unconnected tab's picker chose a connection: connect it in place, keeping its text. */
@@ -797,7 +805,7 @@
         nodeId: host.id,
         label: scope?.label ?? host.name,
         connection: scope?.connectionLabel ?? "",
-        ...envLook(host.envId),
+        ...tabLook(scope.connection),
         language: template.language,
         capabilities: template.capabilities,
         scope,

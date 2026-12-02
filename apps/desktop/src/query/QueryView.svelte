@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { save } from "@tauri-apps/plugin-dialog";
   import { writeTextFile } from "@tauri-apps/plugin-fs";
+  import SegmentedLabel from "../app/rows/SegmentedLabel.svelte";
   import SeekBox from "../app/SeekBox.svelte";
   import type { SeekHost, SeekIndex, SeekRow } from "../app/seek";
   import { exportBase, folderOf, numberedExportPaths, rememberExportDir, suggestExportPath, toCsv, toJson } from "./export";
@@ -48,6 +49,7 @@
   const status = $derived(workspace.intellisenseStatus(tab));
   /** The picker lists the connection's databases, plus the tab's own if the list has not loaded or lacks it. */
   const database = $derived(workspace.databaseOf(tab));
+  const look = $derived(workspace.presentations.get(tab.id));
   const databaseOptions = $derived(database && !tab.databases.includes(database) ? [database, ...tab.databases] : tab.databases);
   /**
    * A tab opened on a connection (not a database) runs in the connection's default database until one is picked. The
@@ -158,8 +160,11 @@
         title={tab.target ? "Run (F5 or Ctrl+Enter); runs the selection if there is one" : "Choose a connection first"}>Run</button
       >
     {/if}
-    {#if tab.target}<span class="target" style:--band={tab.target.envColor ?? "transparent"}>
-      {tab.target.connection}{#if tab.target.scope?.database || tab.target.scope?.container || tab.target.label !== tab.target.connection}{` / ${tab.target.label}`}{/if}
+    {#if tab.target && look}<span class="target">
+      {#if look.envId !== undefined}<span class="env-chip" style:--env={look.envColor} style:--on-env={look.envOnColor}>{look.envName}</span>{/if}
+      <span class="endpoint" title={tab.target.connection}
+        ><SegmentedLabel label={look.host} />{#each [database, tab.target.scope.container].filter(Boolean) as part}<span class="part">{` / ${part}`}</span>{/each}</span
+      >
       {#if tab.target.readOnly}<span
           class="ro"
           title="SQL runs in a transaction that is rolled back at the end. A COMMIT in the script ends it early (the remaining batches are then skipped), and side effects outside the database transaction (xp_cmdshell, sp_send_dbmail, linked servers) are not rolled back. A read-only login is the real protection."
@@ -349,11 +354,33 @@
     text-decoration: underline;
   }
   .target {
-    padding-left: 8px;
-    box-shadow: inset 3px 0 0 var(--band);
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .env-chip {
+    flex: none;
+    padding: 2px var(--space-3);
+    border-radius: 4px;
+    color: var(--on-env);
+    background: var(--env);
+    font: 700 var(--fs-2xs)/1.2 var(--font-ui);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .endpoint {
+    display: flex;
+    min-width: 0;
+    font-family: var(--font-mono);
+    white-space: pre;
+  }
+  /* The endpoint gives way first. */
+  .part {
+    flex: none;
   }
   .ro {
-    margin-left: 6px;
+    flex: none;
     padding: 0 6px;
     font-size: var(--fs-2xs);
     color: var(--warn);
