@@ -119,6 +119,17 @@ New query with nothing selected (Ctrl+N, or the landing's New query) opens "Quer
 
 An unconnected tab opens with focus in the picker, not the editor (#218): in Monaco, Tab and Shift+Tab indent rather than move focus, so a keyboard user could not get back to the picker. Esc in the picker, with nothing typed, moves to the editor. Monaco's own Ctrl+M toggles its Tab key between indenting and moving focus, for leaving the editor by keyboard.
 
+## Reopened tabs
+
+Query tabs come back on the next start (#403): their order, name, text, connection and chosen database. Results and messages do not, and nothing is run. A tab whose connection was removed comes back unconnected, with its text.
+
+- **Where:** `store.tabs.bin` beside the store, encrypted for the Windows user like it (`TabStore.cs`, ADR 0008). `tabs.get` resolves each tab's target from the connections as they are now; the environment's colour and read-only flag come from the tree.
+- **When it is saved:** a second after the last change, every 10 s during typing that never pauses, when the window closes and before restarting into an update (`tab-keeper.ts`). A key press only restarts a timer; the text is read when it runs out.
+- **Cost:** they are read after the tree has rendered. A restored tab is asleep, a title and plain text, until it is first shown; only then does it get an editor and load its catalog and database list. None is put in front, so a start creates no editor for them.
+- **Limits:** 1,000,000 characters in a tab, 5,000,000 in all and 500 tabs, because every save writes them all. A tab over them is named in Problems and does not come back; Restart now asks before losing it.
+- **Failures:** a file that cannot be decrypted or read is moved to `store.tabs.bin.corrupt` and reported in Problems. One that is in use is reported and left alone, and that session's tabs are not kept, so it is not written over.
+- **Off:** Settings > Tabs > Reopen tabs (`tabs.restore`, default on). Turning it off deletes the file, and the sidecar writes none while it is off.
+
 ## Settings
 
 ```

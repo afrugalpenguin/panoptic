@@ -1,0 +1,1 @@
+Added: Your query tabs and their SQL come back the next time Panoptic starts, including after an update or a crash. Nothing is run again. The SQL is kept on your computer, encrypted for your Windows account; turn it off in Settings, Tabs.

@@ -755,6 +755,85 @@ describe("QueryWorkspace: save all rows (#287)", () => {
   });
 });
 
+describe("QueryWorkspace: restored tabs (#403)", () => {
+  const setup = () => {
+    const notice = { key: "k", state: "current" as const };
+    const api = {
+      executeQuery: vi.fn(), cancelQuery: vi.fn(),
+      catalogGet: vi.fn(async () => notice), catalogRefresh: vi.fn(async () => notice), databases: vi.fn(async () => ["Orders"]),
+    };
+    return { ws: new QueryWorkspace(api), api };
+  };
+  const saved = (n: number) => Array.from({ length: n }, (_, i) => ({ title: "Orders", text: `SELECT ${i}`, target, database: i === 1 ? "Billing" : undefined }));
+  const queryTabs = (ws: QueryWorkspace) => ws.tabs.filter((t) => t.kind === "query");
+
+  it("come back in order, asleep, with no tab in front and nothing asked of the engine", () => {
+    const { ws, api } = setup();
+    ws.restore(saved(20));
+    expect(queryTabs(ws).map((t) => t.text)).toEqual(saved(20).map((t) => t.text));
+    expect(queryTabs(ws).every((t) => t.asleep)).toBe(true);
+    expect(ws.active).toBeUndefined();
+    ws.refreshForScope(target.scope);
+    expect([api.catalogGet, api.databases, api.catalogRefresh, api.executeQuery].map((f) => f.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("wake when first shown, and only that one, and only once", () => {
+    const { ws, api } = setup();
+    ws.restore(saved(3));
+    const [a, b] = queryTabs(ws);
+    ws.activeId = b.id;
+    ws.activeId = a.id;
+    ws.activeId = b.id;
+    expect(queryTabs(ws).map((t) => t.asleep)).toEqual([false, false, true]);
+    expect(api.catalogGet.mock.calls).toEqual([[target.nodeId, "Billing"], [target.nodeId, undefined]]);
+    expect(api.databases).toHaveBeenCalledTimes(2);
+  });
+
+  it("wake when closing another tab brings them to the front", () => {
+    const { ws } = setup();
+    ws.restore(saved(2));
+    const [a, b] = queryTabs(ws);
+    ws.activeId = a.id;
+    ws.close(a.id);
+    expect(ws.active).toBe(b);
+    expect(b.asleep).toBe(false);
+  });
+
+  it("go before a tab opened meanwhile, which stays in front", () => {
+    const { ws } = setup();
+    const mine = ws.openUnconnected();
+    ws.restore(saved(1));
+    expect(ws.tabs.at(-1)).toBe(mine);
+    expect(ws.active).toBe(mine);
+  });
+
+  it("new unconnected tabs are numbered after restored ones", () => {
+    const { ws } = setup();
+    ws.restore([{ title: "Query 4", text: "x" }, { title: "Query 2", text: "y" }]);
+    expect(ws.openUnconnected().title).toBe("Query 5");
+  });
+
+  it("keepKey follows what is kept, and nothing else", () => {
+    const { ws } = setup();
+    const keys = [ws.keepKey];
+    const changes = [
+      () => ws.restore(saved(2)),
+      () => queryTabs(ws)[0].edited(),
+      () => ws.setDatabase(queryTabs(ws)[0], "Billing"),
+      () => ws.connect(queryTabs(ws)[0], on("conn:c2", "Stock")),
+      () => ws.close(queryTabs(ws)[1].id),
+    ];
+    for (const change of changes) {
+      change();
+      keys.push(ws.keepKey);
+    }
+    expect(new Set(keys).size).toBe(keys.length);
+    ws.activeId = queryTabs(ws)[0].id;
+    ws.openProblems([]);
+    expect(ws.keepKey).toBe(keys.at(-1));
+  });
+});
+
 describe("QueryTab text while an editor shows it (#201)", () => {
   it("reads the editor's text on demand, writes replacements to it and keeps its last text when it goes", () => {
     const { ws } = setup();

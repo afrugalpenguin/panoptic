@@ -303,7 +303,8 @@ public sealed record ExplorerSettings(bool ShowKindBadge = true, string RowFont 
 /// Query tab settings (docs/plans/querytabs.md, "Settings"). Style is a preset's name, which only the UI interprets: one
 /// a newer version saved shows as the default there and is kept here, so going back to that version restores it.
 /// </summary>
-public sealed partial record TabSettings(string Style = TabSettings.DefaultStyle)
+/// <param name="Restore">Open query tabs come back on the next start (#403). Off, their text is never written to disk.</param>
+public sealed partial record TabSettings(string Style = TabSettings.DefaultStyle, bool Restore = true)
 {
     public const string DefaultStyle = "grouped";
 
@@ -358,6 +359,20 @@ public sealed record AppSettings(string UpdateCheck = UpdateCheckModes.Startup, 
     public static AppSettings Default => new();
 }
 
+/// <summary>A query tab as kept for the next start (#403): its text, never its results.</summary>
+/// <param name="NodeId">The node it runs against; null for an unconnected tab.</param>
+/// <param name="Database">The database picker's choice, when it differs from the node's own.</param>
+public sealed record SavedTab(string Title, string Text, string? NodeId = null, string? Database = null);
+
+/// <summary>The open query tabs in order: tabs.save's parameters, and what <see cref="TabStore"/> writes.</summary>
+public sealed record SavedTabs(SavedTab[] Tabs);
+
+/// <param name="Target">What the tab runs against now; null when it was not connected or its connection is gone.</param>
+public sealed record RestoredTab(SavedTab Tab, QueryTemplateResult? Target = null);
+
+/// <param name="Problem">Why tabs that were kept could not be read.</param>
+public sealed record RestoredTabs(RestoredTab[] Tabs, string? Problem = null);
+
 /// <summary>Everything persisted, encrypted as one blob by <see cref="ConfigStore"/>. Settings is null in older stores.</summary>
 public sealed record StoreFile(AppConfig Config, Dictionary<string, string> Secrets, AppSettings? Settings = null);
 
@@ -400,6 +415,8 @@ public sealed record StoreFile(AppConfig Config, Dictionary<string, string> Secr
 [JsonSerializable(typeof(QueryTemplateParams))]
 [JsonSerializable(typeof(QueryTemplateResult))]
 [JsonSerializable(typeof(QueryScope))]
+[JsonSerializable(typeof(SavedTabs))]
+[JsonSerializable(typeof(RestoredTabs))]
 [JsonSerializable(typeof(NodeScopeParams))]
 [JsonSerializable(typeof(NodeInvokeParams))]
 [JsonSerializable(typeof(NodeInvokeResult))]

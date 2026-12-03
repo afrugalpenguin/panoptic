@@ -355,6 +355,16 @@ export interface QueryTemplateResult {
   capabilities: QueryCapabilities;
 }
 
+export interface RestoredTab {
+  tab: SavedTab;
+  target?: QueryTemplateResult | null;
+}
+
+export interface RestoredTabs {
+  tabs: RestoredTab[];
+  problem?: string | null;
+}
+
 export interface ResultSetSummary {
   rowCount: number;
   truncated: boolean;
@@ -364,6 +374,17 @@ export interface SaveConnectionParams {
   environmentId?: string | null;
   connection: ConnectionConfig;
   secret?: string | null;
+}
+
+export interface SavedTab {
+  title: string;
+  text: string;
+  nodeId?: string | null;
+  database?: string | null;
+}
+
+export interface SavedTabs {
+  tabs: SavedTab[];
 }
 
 export interface ServerDatabases {
@@ -416,6 +437,7 @@ export interface SessionInfo {
 
 export interface TabSettings {
   style: string;
+  restore: boolean;
 }
 
 export interface TestConnectionParams {

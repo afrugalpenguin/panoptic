@@ -27,10 +27,11 @@ void Notify(string method, Action<Utf8JsonWriter> parameters) => _ = WriteLine(J
 
 var credentials = new Credentials(prompt =>
     Notify("auth.deviceCode", w => JsonSerializer.Serialize(w, prompt, SidecarJson.Default.DeviceCodePrompt)));
+var storePath = Environment.GetEnvironmentVariable("PANOPTIC_STORE") ?? ConfigStore.DefaultPath;
 ConfigStore store;
 try
 {
-    store = new ConfigStore(Environment.GetEnvironmentVariable("PANOPTIC_STORE") ?? ConfigStore.DefaultPath);
+    store = new ConfigStore(storePath);
 }
 catch (StoreUnavailableException ex)
 {
@@ -60,7 +61,7 @@ var probes = new ProbeService(store, tree.BackendFor, new NetworkProbe(), TimePr
 server = new ServerInfoService(store, tree.BackendFor, sessions, TimeProvider.System,
     id => Notify("connection.serverUpdated", w => JsonSerializer.Serialize(w, new ServerUpdated(id), SidecarJson.Default.ServerUpdated)),
     catalog.Info, probes.Peek);
-var dispatcher = new JsonRpcDispatcher(Methods.Create(new SidecarInfo(Math.Round(startupMs, 1), version, mode), store, tree, query, catalog, probes, server));
+var dispatcher = new JsonRpcDispatcher(Methods.Create(new SidecarInfo(Math.Round(startupMs, 1), version, mode), store, tree, query, catalog, probes, server, new TabStore(TabStore.PathFor(storePath))));
 // Compiles the UI's first requests while the shell is still creating its window.
 _ = Task.Run(() => StartupWarmUp.RunAsync(dispatcher, store.Config));
 

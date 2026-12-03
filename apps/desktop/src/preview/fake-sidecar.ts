@@ -5,6 +5,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AppConfig, ConnectionConfig, ConnectionKind, EnvironmentConfig, TreeNode } from "../app/api";
 import { BUILTIN_KINDS } from "../app/builtin-kinds";
+import type { SavedTab } from "../sidecar-types.generated";
 
 const VERSION = "0.2.0";
 
@@ -290,13 +291,24 @@ let settings = {
   updateCheck: "never",
   explorer: { showKindBadge: true, rowFont: "mono", envOrder: [] as string[], groupByEngine: true },
   editor: { intellisense: true, catalogSampleDocs: 50, autoRefreshOnDdl: true, warnUnknownNames: true, maxRows: 100_000 },
-  tabs: { style: "grouped" },
+  tabs: { style: "grouped", restore: true },
   appearance: { textSize: 14 },
   lastSeenVersion: VERSION,
 };
 
+/** What tabs.save last kept, which tabs.get gives back, and every method asked for: for tests. */
+export const fake = { tabs: [] as SavedTab[], methods: [] as string[] };
+
+function template(nodeId: string, text: string) {
+  // As the sidecar's backends report them: Cosmos tabs have no database picker, unknown-name warnings or DDL refresh.
+  const queryable = languageOf(nodeId) !== "cosmos";
+  const capabilities = { databasePicker: queryable, unknownNameWarnings: queryable, ddlRefresh: queryable };
+  return { text, language: languageOf(nodeId), scope: scopeOf(nodeId), capabilities };
+}
+
 function handle(req: Request): unknown {
   const p = req.params ?? {};
+  fake.methods.push(req.method);
   switch (req.method) {
     case "ping":
       return { startupMs: 180, version: VERSION, mode: "preview", pid: 1 };
@@ -355,11 +367,13 @@ function handle(req: Request): unknown {
       const nodeId = String(p.nodeId);
       const obj = nodeId.split("/").at(-1)!;
       const text = p.action === "selectTop" && obj.startsWith("o:") ? `SELECT TOP (1000) *\nFROM ${obj.slice(2).split(".").map((s) => `[${s}]`).join(".")};` : String(p.action).startsWith("script") ? `-- ${p.action}\nEXECUTE [dbo].[usp_Settle];\n` : "";
-      // As the sidecar's backends report them: Cosmos tabs have no database picker, unknown-name warnings or DDL refresh.
-      const queryable = languageOf(nodeId) !== "cosmos";
-      const capabilities = { databasePicker: queryable, unknownNameWarnings: queryable, ddlRefresh: queryable };
-      return { text, language: languageOf(nodeId), scope: scopeOf(nodeId), capabilities };
+      return template(nodeId, text);
     }
+    case "tabs.get":
+      return { tabs: fake.tabs.map((tab) => ({ tab, target: tab.nodeId && connectionAt(tab.nodeId.split("/")[0]) ? template(tab.nodeId, "") : undefined })) };
+    case "tabs.save":
+      if (settings.tabs.restore) fake.tabs = p.tabs as SavedTab[];
+      return settings.tabs.restore;
     case "catalog.get":
     case "catalog.refresh": {
       const scope = scopeOf(String(p.nodeId));

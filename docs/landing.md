@@ -4,7 +4,7 @@ The empty workspace's start page ("C - Quiet wordmark") and Seek, the one box th
 
 ## When it shows
 
-The landing shows when no tab is open **and** nothing is selected in the tree. It replaces only the detail pane's empty state: a selected node still shows its details. Esc in the tree clears the selection and brings the landing back.
+The landing shows when no tab is in front **and** nothing is selected in the tree: with no tabs open, or on a start that brought query tabs back (docs/query-editor.md, "Reopened tabs"), whose strip is then above it until one is chosen. It replaces only the detail pane's empty state: a selected node still shows its details. Esc in the tree clears the selection and brings the landing back.
 
 ## Layout
 
@@ -59,7 +59,7 @@ Click is Enter, Ctrl+click is Ctrl+Enter.
 
 ## App shortcuts
 
-Ctrl+N is New query: with a node selected that offers it, on that node, as before; otherwise an unconnected tab. Ctrl+Shift+N is New connection (once the engine is ready), Ctrl+I is Import (left to the editor, where it opens suggestions), Ctrl+, opens Settings (once the engine is ready; Cmd+, on macOS, and it works from the editor too), Ctrl+P clears the selection and focuses Seek on the landing; with query tabs open (so no landing), it opens the same Seek box in a modal over the workspace, with the same rows and keys. Enter or Ctrl+Enter acts and closes it; Esc with nothing typed, or a click outside, closes it and focus goes back where it was. None of them fire while a dialog, a confirmation, a context menu or the Seek overlay is open, not even a node's Ctrl+N (#212).
+Ctrl+N is New query: with a node selected that offers it, on that node, as before; otherwise an unconnected tab. Ctrl+Shift+N is New connection (once the engine is ready), Ctrl+I is Import (left to the editor, where it opens suggestions), Ctrl+, opens Settings (once the engine is ready; Cmd+, on macOS, and it works from the editor too), Ctrl+P clears the selection and focuses Seek on the landing; with a tab in front (so no landing), it opens the same Seek box in a modal over the workspace, with the same rows and keys. Enter or Ctrl+Enter acts and closes it; Esc with nothing typed, or a click outside, closes it and focus goes back where it was. None of them fire while a dialog, a confirmation, a context menu or the Seek overlay is open, not even a node's Ctrl+N (#212).
 
 ## Usage
 
@@ -69,7 +69,7 @@ Kept in local storage under `panoptic.usage`, on this machine only, never sent a
 - the last place: the environment, connection and node of the last query tab opened;
 - recent objects: places below connection level (a database, table, view, procedure or container), newest first, 20 kept.
 
-Pick up where you left off restores the **place only**: the tree focuses the environment and connection, selects the connection, and a new query tab opens on the node. No tabs or text are restored. Broken or missing storage just means an empty landing.
+Pick up where you left off restores the **place only**: the tree focuses the environment and connection, selects the connection, and a new query tab opens on the node. Query tabs and their text come back separately (docs/query-editor.md, "Reopened tabs"). Broken or missing storage just means an empty landing.
 
 ## Unconnected query tabs
 

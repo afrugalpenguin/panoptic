@@ -17,11 +17,11 @@ export function confirmText(kind: "environment" | "connection", name: string, co
 }
 
 /**
- * Restarting into an update closes every query tab, and their text is not kept (#402). The question to ask first, or
- * undefined when there is nothing to lose.
+ * Restarting into an update stops queries, and loses the text of tabs that are not kept for the next start (#402, #403).
+ * The question to ask first, or undefined when there is nothing to lose.
  */
-export function restartText(tabs: { text: string; running: boolean; saving: boolean }[]): ConfirmText | undefined {
-  const written = tabs.filter((t) => t.text.trim()).length;
+export function restartText(tabs: { text: string; running: boolean; saving: boolean; kept: boolean }[]): ConfirmText | undefined {
+  const written = tabs.filter((t) => !t.kept && t.text.trim()).length;
   const running = tabs.some((t) => t.running || t.saving);
   if (!written && !running) return undefined;
   const closes = written === 1 ? "closes 1 query tab, and its SQL is not saved" : `closes ${written} query tabs, and their SQL is not saved`;

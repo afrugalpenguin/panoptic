@@ -49,11 +49,18 @@ export type ImportSource = Narrow<
   { source: "ssms-recent" | "ssms-registered" | "ads" | "vscode"; groups: { name: string; connections: ImportCandidate[] }[] }
 >;
 
+/** What a query tab on a node runs against, and the text it opens with. */
+export type QueryTemplate = Narrow<Sidecar.QueryTemplateResult, { language: QueryLanguage }>;
+
 export function createApi(rpc: RpcClient) {
   return {
     config: () => rpc.request<AppConfig>("config.get"),
     settings: () => rpc.request<AppSettings>("settings.get"),
     saveSettings: (settings: AppSettings) => rpc.request<AppSettings>("settings.save", settings),
+    /** Last time's query tabs (#403), each with what it runs against now; no target when its connection is gone. */
+    savedTabs: () => rpc.request<{ tabs: { tab: Sidecar.SavedTab; target?: QueryTemplate | null }[]; problem?: string | null }>("tabs.get"),
+    /** False when the setting is off: nothing was written. */
+    saveTabs: (tabs: Sidecar.SavedTab[]) => rpc.request<boolean>("tabs.save", { tabs } satisfies Sidecar.SavedTabs),
     saveEnvironment: (env: EnvironmentConfig) => rpc.request<AppConfig>("config.saveEnvironment", env),
     deleteEnvironment: (id: string) => rpc.request<AppConfig>("config.deleteEnvironment", { id }),
     /** environmentId: null puts it in no environment; another one moves it. secret: undefined keeps the stored one, "" clears it. */
@@ -95,7 +102,7 @@ export function createApi(rpc: RpcClient) {
       rpc.request<Sidecar.QuerySaveResult>("query.saveAll", request, 2_147_483_647),
     /** A script action reads the object from the server, which can include a sign-in. */
     queryTemplate: (nodeId: string, action: TabAction) =>
-      rpc.request<Narrow<Sidecar.QueryTemplateResult, { language: QueryLanguage }>>("query.template", { nodeId, action }, 180_000),
+      rpc.request<QueryTemplate>("query.template", { nodeId, action }, 180_000),
     /** The connection, database and container a node's query tabs belong to, and their names. */
     queryScope: (nodeId: string) => rpc.request<QueryScope>("query.scope", { nodeId }),
     /** Context menu labels for every action id a node can carry. */
