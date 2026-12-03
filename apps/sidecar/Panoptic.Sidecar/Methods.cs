@@ -234,14 +234,14 @@ public static class Methods
                 return Task.FromResult<Action<System.Text.Json.Utf8JsonWriter>>(w => w.WriteBooleanValue(cancelled));
             };
 
-            methods["query.template"] = (p, _) =>
+            methods["query.template"] = async (p, ct) =>
             {
                 var args = Rpc.Params(p, SidecarJson.Default.QueryTemplateParams);
                 var target = tree.ResolveTarget(args.NodeId);
                 var backend = tree.QueryBackendFor(target.Connection, "cannot run queries");
-                var text = backend.TemplateFor(NodePath.Parse(args.NodeId), args.Action);
-                return Task.FromResult(Rpc.Result(new QueryTemplateResult(text, backend.EditorLanguage, tree.ScopeOf(args.NodeId), backend.Capabilities),
-                    SidecarJson.Default.QueryTemplateResult));
+                var text = await backend.OpeningTextAsync(target.Connection, store.GetSecret(target.Connection.Id), NodePath.Parse(args.NodeId), 1, args.Action, ct);
+                return Rpc.Result(new QueryTemplateResult(text, backend.EditorLanguage, tree.ScopeOf(args.NodeId), backend.Capabilities),
+                    SidecarJson.Default.QueryTemplateResult);
             };
 
             // The connection, database and container a node's query tabs belong to, for refreshing their catalogs.

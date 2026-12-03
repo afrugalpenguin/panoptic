@@ -3,6 +3,7 @@ import type { QueryLanguage, QueryScope } from "../query/types";
 import type { RpcClient } from "../rpc";
 import type * as Sidecar from "../sidecar-types.generated";
 import type { UpdateCheckMode } from "../update-schedule";
+import type { TabAction } from "./node-menu";
 
 // The sidecar's JSON types are generated from its C# records (sidecar-types.generated.ts, ADR 0005). These are those
 // types as the UI uses them, narrowed where it knows a field's closed set of values.
@@ -92,8 +93,9 @@ export function createApi(rpc: RpcClient) {
     /** Save all rows past the row limit (#287): no timeout, as for a run; a large result takes as long as it takes. */
     saveAll: (request: { queryId: string; nodeId: string; text: string; database?: string; path: string; format: "csv" | "json" }) =>
       rpc.request<Sidecar.QuerySaveResult>("query.saveAll", request, 2_147_483_647),
-    queryTemplate: (nodeId: string, action: "selectTop" | "newQuery") =>
-      rpc.request<Narrow<Sidecar.QueryTemplateResult, { language: QueryLanguage }>>("query.template", { nodeId, action }),
+    /** A script action reads the object from the server, which can include a sign-in. */
+    queryTemplate: (nodeId: string, action: TabAction) =>
+      rpc.request<Narrow<Sidecar.QueryTemplateResult, { language: QueryLanguage }>>("query.template", { nodeId, action }, 180_000),
     /** The connection, database and container a node's query tabs belong to, and their names. */
     queryScope: (nodeId: string) => rpc.request<QueryScope>("query.scope", { nodeId }),
     /** Context menu labels for every action id a node can carry. */

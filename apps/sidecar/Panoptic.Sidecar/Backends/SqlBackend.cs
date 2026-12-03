@@ -188,6 +188,83 @@ public sealed class SqlBackend(Credentials credentials, SessionLog? sessions = n
         return $"SELECT TOP (1000) *\nFROM {QuoteIdentifier(parts[0])}.{QuoteIdentifier(parts[1])};";
     }
 
+    /// <summary>A stored procedure's Script as ... (#406); anything else is <see cref="TemplateFor"/>.</summary>
+    public async Task<string?> OpeningTextAsync(ConnectionConfig c, string? secret, NodePath path, int start, string action, CancellationToken ct)
+    {
+        if (!Nodes.ScriptActions.Contains(action)) return TemplateFor(path, action);
+        var rel = path.From(start);
+        if (Nodes.Shape(rel) != "db/f:programmability/f:procs/o") throw new RpcException(RpcException.InvalidParams, "Only a stored procedure can be scripted.");
+        var (db, obj) = (rel[0].Value, rel[^1].Value);
+        var parts = NodePath.SplitParts(obj);
+        var (schema, name) = (parts[0], parts[1]);
+        try
+        {
+            return action switch
+            {
+                "scriptDrop" => SqlProcedureScripts.Drop(schema, name),
+                "scriptExecute" => SqlProcedureScripts.Execute(schema, name, await Parameters(c, secret, db, obj, ct), returnValue: c.Kind != ConnectionKinds.Synapse),
+                "scriptCreate" => SqlProcedureScripts.Create(await Definition(c, secret, db, obj, ct)),
+                "scriptAlter" => SqlProcedureScripts.Alter(await Definition(c, secret, db, obj, ct)),
+                "scriptDropCreate" => SqlProcedureScripts.DropAndCreate(await Definition(c, secret, db, obj, ct)),
+                _ => Nodes.InvokeDefault(action),
+            };
+        }
+        catch (SqlException ex)
+        {
+            throw SqlErrors.ToRpc(ex, c, db);
+        }
+    }
+
+    private async Task<SqlProcedureScripts.Procedure> Definition(ConnectionConfig c, string? secret, string db, string obj, CancellationToken ct)
+    {
+        var parts = NodePath.SplitParts(obj);
+        var label = $"{parts[0]}.{parts[1]}";
+        var sql = $"""
+            SELECT o.type, m.definition, m.uses_ansi_nulls, m.uses_quoted_identifier, OBJECTPROPERTY(o.object_id, 'IsEncrypted')
+            FROM sys.objects o
+            LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id
+            WHERE o.object_id = {ObjectIdSql}
+            """;
+        var rows = await Query(c, secret, db, sql, ObjectParams(obj), r => (
+            Clr: r.GetString(0).Trim() == "PC",
+            Text: r.IsDBNull(1) ? null : r.GetString(1),
+            AnsiNulls: r.IsDBNull(2) || r.GetBoolean(2),
+            QuotedIdentifier: r.IsDBNull(3) || r.GetBoolean(3),
+            Encrypted: !r.IsDBNull(4) && r.GetInt32(4) == 1), ct);
+        if (rows.Count == 0) throw Gone(label);
+        var p = rows[0];
+        if (p.Text is not null) return new(parts[0], parts[1], p.Text, p.AnsiNulls, p.QuotedIdentifier);
+        throw new RpcException(RpcException.OperationFailed,
+            p.Clr ? $"{label} is a CLR procedure: its code is in an assembly, so there is no SQL to script."
+            : p.Encrypted ? $"{label} is encrypted, so the server does not give out its definition."
+            : $"The server did not give out the definition of {label}. Your login may need VIEW DEFINITION permission on it.");
+    }
+
+    /// <summary>In order. Table types and other user-defined types are named with their schema, as a DECLARE needs.</summary>
+    private async Task<List<SqlProcedureScripts.Parameter>> Parameters(ConnectionConfig c, string? secret, string db, string obj, CancellationToken ct)
+    {
+        // The object's own row comes back even without parameters, which tells none from a procedure that is gone.
+        var sql = $"""
+            SELECT p.name, t.name, s.name, t.is_user_defined, p.max_length, p.precision, p.scale, p.is_output
+            FROM sys.objects o
+            LEFT JOIN sys.parameters p ON p.object_id = o.object_id AND p.parameter_id > 0
+            LEFT JOIN sys.types t ON t.user_type_id = p.user_type_id
+            LEFT JOIN sys.schemas s ON s.schema_id = t.schema_id
+            WHERE o.object_id = {ObjectIdSql}
+            ORDER BY p.parameter_id
+            """;
+        var rows = await Query(c, secret, db, sql, ObjectParams(obj), r => r.IsDBNull(0)
+            ? null
+            : new SqlProcedureScripts.Parameter(
+                r.GetString(0),
+                r.GetBoolean(3) ? CopyName(r.GetString(2), r.GetString(1)) : SqlProcedureScripts.VariableType(FormatType(r.GetString(1), r.GetInt16(4), r.GetByte(5), r.GetByte(6))),
+                r.GetBoolean(7)), ct);
+        if (rows.Count == 0) throw Gone(string.Join('.', NodePath.SplitParts(obj)));
+        return rows.OfType<SqlProcedureScripts.Parameter>().ToList();
+    }
+
+    private static RpcException Gone(string label) => new(RpcException.OperationFailed, $"{label} no longer exists. Refresh Stored procedures.");
+
     /// <summary>A T-SQL delimited identifier: [name], with ] doubled.</summary>
     public static string QuoteIdentifier(string identifier) => $"[{identifier.Replace("]", "]]")}]";
 
@@ -549,7 +626,12 @@ public sealed class SqlBackend(Credentials credentials, SessionLog? sessions = n
                 meta["baseObject"] = o.Base;
                 return Nodes.Leaf(id, kind, $"{o.Schema}.{o.Name}", kind, meta);
             }
-            return Nodes.Branch(id, kind, $"{o.Schema}.{o.Name}", kind, meta, kind is "table" or "view" ? Nodes.Selectable : Nodes.Browse);
+            return Nodes.Branch(id, kind, $"{o.Schema}.{o.Name}", kind, meta, kind switch
+            {
+                "table" or "view" => Nodes.Selectable,
+                "proc" => Nodes.Scriptable,
+                _ => Nodes.Browse,
+            });
         }).ToArray();
     }
 

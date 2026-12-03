@@ -32,6 +32,7 @@
   import { type SeekEnv, type SeekHost, type SeekIndex, type SeekRow } from "./seek";
   import { keyCommand, removesConnection } from "./shortcuts";
   import { connectionRecent, envRecent, loadUsage, recordUse, saveUsage, type Place } from "./usage";
+  import type { TabAction } from "./node-menu";
   import { rowMenu, type FoundConnection, type RowMenuContext } from "./row-menu";
   import { preloadMonaco, warmEditorWhenIdle } from "../query/preload";
   import { intellisense, syncCatalogs } from "../query/intellisense/shared";
@@ -703,8 +704,8 @@
     };
   }
 
-  /** Opens a query tab against a row's node: New query, or Select top 1000 which also runs it. */
-  function openQuery(row: Row, action: "newQuery" | "selectTop") {
+  /** Opens a query tab against a row's node: New query, a script (#406), or Select top 1000 which also runs it. */
+  function openQuery(row: Row, action: TabAction) {
     if (row.type !== "node") return;
     return openQueryOn(row.node, action);
   }
@@ -716,7 +717,7 @@
    */
   async function openQueryOn(
     n: { id: string; label: string; actions?: string[] },
-    action: "newQuery" | "selectTop",
+    action: TabAction,
   ) {
     if (!api || (n.actions && !n.actions.includes(action))) return;
     try {
@@ -726,7 +727,7 @@
       const tab = workspace.open(
         {
           nodeId: n.id,
-          label: action === "selectTop" ? n.label : (scope?.label ?? n.label),
+          label: action === "newQuery" ? (scope?.label ?? n.label) : n.label,
           connection: scope?.connectionLabel ?? "",
           ...tabLook(scope.connection),
           language: template.language,

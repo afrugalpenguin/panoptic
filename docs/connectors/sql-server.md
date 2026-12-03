@@ -57,6 +57,20 @@ segment, so moving a connection keeps its ids); the
 schema and object name are joined with the unit-separator character so that names containing dots
 or slashes round-trip safely. Only the sidecar parses them.
 
+## Scripting a stored procedure
+
+A stored procedure's right-click menu scripts it into a new query tab on its database (#406), as SSMS's Script Stored
+Procedure as does. Nothing runs until you press Run. The texts are in `SqlProcedureScripts.cs`.
+
+- **CREATE, ALTER, DROP and CREATE** use the text the server stored (`sys.sql_modules`), after the ANSI_NULLS and
+  QUOTED_IDENTIFIER settings the procedure was made with. Its name is written from the tree, because `sp_rename` leaves the
+  old one in the stored text. DROP and CREATE loses the permissions granted on the procedure; ALTER keeps them.
+- **EXECUTE** declares a variable for each parameter, passes them by name, and selects the return value and output
+  parameters. Variables start as NULL: to use a parameter's default, remove its line. Synapse procedures have no return value.
+- An encrypted or CLR procedure, or one the login may not see the definition of (VIEW DEFINITION), says so in the status
+  bar. DROP and EXECUTE work on all of them.
+- There is no `USE`: the tab already runs in the procedure's database, and Azure SQL refuses to switch.
+
 ## IntelliSense catalog
 
 Completions and hover in the query editor read a catalog of each database (docs/query-editor.md),

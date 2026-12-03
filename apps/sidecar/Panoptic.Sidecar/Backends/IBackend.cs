@@ -91,6 +91,13 @@ public interface IQueryBackend : IBackend
     string? TemplateFor(NodePath path, string action);
 
     /// <summary>
+    /// The text a node action's query tab opens with (query.template). Only a script action (<see cref="Nodes.ScriptActions"/>)
+    /// may contact the server; a backend that puts those on its nodes overrides this.
+    /// </summary>
+    Task<string?> OpeningTextAsync(ConnectionConfig connection, string? secret, NodePath path, int start, string action, CancellationToken cancellationToken) =>
+        Nodes.ScriptActions.Contains(action) ? Task.FromResult(Nodes.InvokeDefault(action)) : Task.FromResult(TemplateFor(path, action));
+
+    /// <summary>
     /// Runs query text, streaming results into <paramref name="sink"/>. The target carries the environment, so the
     /// backend applies the read-only policy its own way (or refuses). Errors the backend reports itself go through
     /// <see cref="IQuerySink.Fail"/>; anything thrown becomes the run's error. Cancellation throws.
@@ -162,14 +169,23 @@ public static class Nodes
     /// <summary>Tables, views, containers: can also select their first rows.</summary>
     public static readonly string[] Selectable = ["selectTop", "newQuery", "refresh"];
     public static readonly string[] LeafActions = [];
+    /// <summary>The object's own SQL, in a new query tab that is not run (#406). The UI knows them by the "script" prefix.</summary>
+    public static readonly string[] ScriptActions = ["scriptCreate", "scriptAlter", "scriptDrop", "scriptDropCreate", "scriptExecute"];
+    /// <summary>Stored procedures.</summary>
+    public static readonly string[] Scriptable = ["newQuery", .. ScriptActions, "refresh"];
     /// <summary>The actions that open a query tab: only offered by an <see cref="IQueryBackend"/>.</summary>
-    public static readonly string[] QueryActions = ["selectTop", "newQuery"];
+    public static readonly string[] QueryActions = ["selectTop", "newQuery", .. ScriptActions];
 
     /// <summary>Menu labels for the actions every backend shares (node.actionLabels).</summary>
     public static readonly IReadOnlyDictionary<string, string> ActionLabels = new Dictionary<string, string>
     {
         ["selectTop"] = "Select top 1000",
         ["newQuery"] = "New query",
+        ["scriptCreate"] = "Script as CREATE",
+        ["scriptAlter"] = "Script as ALTER",
+        ["scriptDrop"] = "Script as DROP",
+        ["scriptDropCreate"] = "Script as DROP and CREATE",
+        ["scriptExecute"] = "Script as EXECUTE",
         ["refresh"] = "Refresh",
     };
 

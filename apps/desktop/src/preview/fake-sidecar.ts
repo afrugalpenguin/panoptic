@@ -49,6 +49,7 @@ export const config: AppConfig = {
 
 const SELECTABLE = ["selectTop", "newQuery", "refresh"];
 const QUERYABLE = ["newQuery", "refresh"];
+const SCRIPTS = { scriptCreate: "CREATE", scriptAlter: "ALTER", scriptDrop: "DROP", scriptDropCreate: "DROP and CREATE", scriptExecute: "EXECUTE" };
 const BROWSE = ["refresh"];
 
 const node = (id: string, kind: string, label: string, icon: string, hasChildren: boolean, actions: string[], meta?: Record<string, string>): TreeNode => ({
@@ -118,6 +119,11 @@ function children(id: string): TreeNode[] {
     return TABLES.map(([schema, name]) =>
       node(`${id}/o:${schema}.${name}`, "table", `${schema}.${name}`, "table", true, SELECTABLE, { schema, name, dragText: `${schema}.${name}`, copyText: `[${schema}].[${name}]` }),
     );
+  }
+  if (parts.length === 3 && parts[2] === "f:programmability") return [node(`${id}/f:procs`, "folder", "Stored procedures", "folder", true, BROWSE)];
+  if (parts.length === 4 && parts[3] === "f:procs") {
+    const meta = { schema: "dbo", name: "usp_Settle", copyText: "[dbo].[usp_Settle]" };
+    return [node(`${id}/o:dbo.usp_Settle`, "proc", "dbo.usp_Settle", "proc", true, ["newQuery", ...Object.keys(SCRIPTS), "refresh"], meta)];
   }
   return [];
 }
@@ -340,7 +346,7 @@ function handle(req: Request): unknown {
     case "backends.describe":
       return BUILTIN_KINDS;
     case "node.actionLabels":
-      return { selectTop: "Select top 1000", newQuery: "New query", refresh: "Refresh" };
+      return { selectTop: "Select top 1000", newQuery: "New query", refresh: "Refresh", ...Object.fromEntries(Object.entries(SCRIPTS).map(([id, verb]) => [id, `Script as ${verb}`])) };
     case "tree.children":
       return children(String(p.nodeId));
     case "query.scope":
@@ -348,7 +354,7 @@ function handle(req: Request): unknown {
     case "query.template": {
       const nodeId = String(p.nodeId);
       const obj = nodeId.split("/").at(-1)!;
-      const text = p.action === "selectTop" && obj.startsWith("o:") ? `SELECT TOP (1000) *\nFROM ${obj.slice(2).split(".").map((s) => `[${s}]`).join(".")};` : "";
+      const text = p.action === "selectTop" && obj.startsWith("o:") ? `SELECT TOP (1000) *\nFROM ${obj.slice(2).split(".").map((s) => `[${s}]`).join(".")};` : String(p.action).startsWith("script") ? `-- ${p.action}\nEXECUTE [dbo].[usp_Settle];\n` : "";
       // As the sidecar's backends report them: Cosmos tabs have no database picker, unknown-name warnings or DDL refresh.
       const queryable = languageOf(nodeId) !== "cosmos";
       const capabilities = { databasePicker: queryable, unknownNameWarnings: queryable, ddlRefresh: queryable };

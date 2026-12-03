@@ -7,11 +7,14 @@ interface MenuItem {
 }
 
 /**
- * The actions the UI performs itself, opening a query tab. refresh reloads the tree; every other id is node.invoke.
+ * The actions the UI performs itself, opening a query tab, with any script action. refresh reloads the tree; every other id is node.invoke.
  * Copy name is not an action: the UI offers it on nodes whose meta has "copyText".
  */
 const TAB_ACTIONS = ["selectTop", "newQuery"] as const;
-export type TabAction = (typeof TAB_ACTIONS)[number];
+/** Script as CREATE and the like (#406): the sidecar writes the tab's text. */
+type ScriptAction = `script${string}`;
+export type TabAction = (typeof TAB_ACTIONS)[number] | ScriptAction;
+const isScript = (a: string): a is ScriptAction => a.startsWith("script");
 
 /** Keyboard shortcuts are the UI's, so their hints are added here rather than sent by the sidecar. */
 const SHORTCUTS: Record<string, string> = { newQuery: "Ctrl+N" };
@@ -44,13 +47,11 @@ export function actionLabel(id: string, labels: Record<string, string>): string 
   return SHORTCUTS[id] ? `${label} (${SHORTCUTS[id]})` : label;
 }
 
-/** The node's query actions, then a separator, or nothing when it has none. */
+/** The node's query actions, then its script actions, each followed by a separator, or nothing when it has none. */
 export function queryItems(node: TreeNode, labels: Record<string, string>, on: NodeActionHandlers): (MenuItem | "separator")[] {
-  const items: (MenuItem | "separator")[] = TAB_ACTIONS.filter((a) => node.actions.includes(a)).map((a) => ({
-    label: actionLabel(a, labels),
-    run: () => on.openQuery(a),
-  }));
-  return items.length ? [...items, "separator"] : [];
+  return [TAB_ACTIONS.filter((a) => node.actions.includes(a)), node.actions.filter(isScript)].flatMap((group) =>
+    group.length ? [...group.map((a) => ({ label: actionLabel(a, labels), run: () => on.openQuery(a) })), "separator" as const] : [],
+  );
 }
 
 /**
@@ -59,7 +60,7 @@ export function queryItems(node: TreeNode, labels: Record<string, string>, on: N
  */
 export function actionItems(node: TreeNode, labels: Record<string, string>, on: NodeActionHandlers): MenuItem[] {
   const items: MenuItem[] = node.actions
-    .filter((a) => !(TAB_ACTIONS as readonly string[]).includes(a))
+    .filter((a) => !(TAB_ACTIONS as readonly string[]).includes(a) && !isScript(a))
     .map((a) => ({ label: actionLabel(a, labels), run: a === "refresh" ? on.refresh : () => on.invoke(a) }));
   const copyText = node.meta?.copyText;
   if (copyText !== undefined) items.push({ label: "Copy name", run: () => on.copy(copyText) });
