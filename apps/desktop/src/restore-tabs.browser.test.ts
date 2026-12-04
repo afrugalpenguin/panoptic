@@ -26,6 +26,8 @@ afterEach(() => {
 const saved = (n: number): SavedTab[] =>
   Array.from({ length: n }, (_, i) => ({ title: "Sales", text: `SELECT ${i} AS restored`, nodeId: i % 2 ? "conn:uk-prod-sql-01/db:Sales" : "conn:dev-sql-01/db:Sales", database: null }));
 const strip = () => [...document.querySelectorAll<HTMLElement>('.tabs [role="tab"]')];
+/** Longer than waitFor's 1 s: the first start in this file also loads the workspace's modules, unbundled, which a busy CI runner is slow at. */
+const restored = (n: number) => vi.waitFor(() => expect(strip()).toHaveLength(n), { timeout: 10_000 });
 /** The editors tabs have; the warm-up's own is dropped again and is not in the workspace. */
 const editors = () => document.querySelectorAll(".workspace .monaco-editor[role=code], .workspace .editor").length;
 const lines = () => [...document.querySelectorAll<HTMLElement>(".workspace .body:not([hidden]) .view-line")].map((l) => l.textContent!.replace(/ /g, " "));
@@ -34,7 +36,7 @@ const settle = () => new Promise((r) => setTimeout(r, SAVE_DELAY_MS + 500));
 it("brings twenty back over the landing with no editor and no request, and wakes only the one chosen", async () => {
   fake.tabs = saved(20);
   mounted = await mountApp("start");
-  await vi.waitFor(() => expect(strip()).toHaveLength(20));
+  await restored(20);
   await settle();
 
   expect(strip().filter((t) => t.getAttribute("aria-selected") === "true")).toHaveLength(0);
@@ -65,7 +67,7 @@ it("keeps what is typed in Seek while the tabs arrive", async () => {
   });
   seek.value = "uk-prod";
   seek.dispatchEvent(new Event("input", { bubbles: true }));
-  await vi.waitFor(() => expect(strip()).toHaveLength(3));
+  await restored(3);
   expect(document.querySelector(".landing input")).toBe(seek);
   expect(seek.value).toBe("uk-prod");
 });
@@ -80,7 +82,7 @@ it("saves what is typed and has it on the next start, read-only colours and all"
 
   close();
   mounted = await mountApp("start");
-  await vi.waitFor(() => expect(strip()).toHaveLength(1));
+  await restored(1);
   expect(strip()[0].getAttribute("aria-label")).toBe(label);
   strip()[0].click();
   await vi.waitFor(() => expect(lines().join("\n")).toContain("-- typed"), { timeout: 10_000 });
@@ -91,7 +93,7 @@ it("saves what is typed and has it on the next start, read-only colours and all"
 it("a tab whose connection was removed comes back unconnected with its text", async () => {
   fake.tabs = [{ title: "Orders", text: "SELECT 'orphan'", nodeId: "conn:gone/db:Orders", database: null }];
   mounted = await mountApp("start");
-  await vi.waitFor(() => expect(strip()).toHaveLength(1));
+  await restored(1);
   strip()[0].click();
   await vi.waitFor(() => expect(lines()[0]).toBe("SELECT 'orphan'"), { timeout: 10_000 });
   expect(document.querySelector(".workspace")!.textContent).toContain("Not connected");
@@ -100,7 +102,7 @@ it("a tab whose connection was removed comes back unconnected with its text", as
 it("a selected tree row shows its pane under the strip while no tab is chosen", async () => {
   fake.tabs = saved(2);
   mounted = await mountApp("environment");
-  await vi.waitFor(() => expect(strip()).toHaveLength(2));
+  await restored(2);
   const pane = await vi.waitFor(() => document.querySelector(".pane")!.getBoundingClientRect());
   expect(pane.top).toBeGreaterThanOrEqual(strip()[0].getBoundingClientRect().bottom);
   expect(editors()).toBe(0);
